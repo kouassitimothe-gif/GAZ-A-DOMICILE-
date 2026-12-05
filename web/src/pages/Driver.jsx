@@ -21,3 +21,4 @@ export default function Driver({ user }) {
     <p className="demo-caption">Mission de démonstration · aucune livraison réelle n’est affectée.</p></main>
   </div>;
 }
+

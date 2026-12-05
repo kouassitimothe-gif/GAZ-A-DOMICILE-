@@ -44,6 +44,7 @@ CREATE TABLE addresses (
 );
 CREATE TABLE products (
   id SERIAL PRIMARY KEY,
+  brand TEXT,
   name TEXT NOT NULL,
   weight_kg INT NOT NULL,
   price INT NOT NULL CHECK (price >= 0),
@@ -51,6 +52,7 @@ CREATE TABLE products (
   photo_url TEXT,
   active BOOLEAN NOT NULL DEFAULT TRUE
 );
+ALTER TABLE products ADD COLUMN IF NOT EXISTS brand TEXT;
 CREATE TABLE stock (
   product_id INT PRIMARY KEY REFERENCES products(id),
   full_available INT NOT NULL DEFAULT 0 CHECK (full_available >= 0),
@@ -136,3 +138,4 @@ CREATE TABLE audit_log (
   detail TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+

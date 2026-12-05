@@ -186,7 +186,7 @@ function Catalog() {
   const products = useData('/admin/products');
   const zones = useData('/admin/zones');
   const [act, error] = useAction(() => { products.reload(); zones.reload(); });
-  const emptyProduct = { name: '', weight_kg: 6, price: 0, description: '', photo_url: '' };
+  const emptyProduct = { name: '', brand: '', weight_kg: 6, price: 0, description: '', photo_url: '' };
   const [newProduct, setNewProduct] = useState(emptyProduct);
   return (
     <>
@@ -198,6 +198,7 @@ function Catalog() {
       }}>
         <h2>Ajouter un produit</h2>
         <input required minLength="2" placeholder="Nom du produit" value={newProduct.name} onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })} />
+        <input placeholder="Marque (ex. Corlay)" value={newProduct.brand} onChange={(e) => setNewProduct({ ...newProduct, brand: e.target.value })} />
         <div className="grid">
           <label>Poids (kg)<input type="number" min="1" required value={newProduct.weight_kg} onChange={(e) => setNewProduct({ ...newProduct, weight_kg: e.target.value })} /></label>
           <label>Prix (FCFA)<input type="number" min="0" required value={newProduct.price} onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })} /></label>
@@ -265,3 +266,4 @@ function Incidents() {
     {incidents.data && !incidents.data.length && <p>Aucun incident signalé.</p>}
   </>;
 }
+

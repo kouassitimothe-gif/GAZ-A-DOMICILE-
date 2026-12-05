@@ -20,3 +20,4 @@ export const STATUS = {
   livreur_affecte: 'Livreur affecté', en_livraison: 'En cours de livraison', livree: 'Livrée', annulee: 'Annulée / échouée',
 };
 export const PAYMENTS = { especes: 'Espèces à la livraison', orange_money: 'Orange Money', mtn_momo: 'MTN MoMo', wave: 'Wave', moov_money: 'Moov Money' };
+

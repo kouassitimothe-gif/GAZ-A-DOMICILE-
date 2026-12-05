@@ -73,15 +73,15 @@ export default function adminRoutes({ db, authenticate, notifier }) {
 
   list('/products', 'dashboard', 'SELECT * FROM products ORDER BY weight_kg');
   const product = z.object({
-    name: z.string().min(2), weight_kg: z.number().int().positive(), price: int,
+    name: z.string().min(2), brand: z.string().min(2).nullish(), weight_kg: z.number().int().positive(), price: int,
     description: z.string().nullish(), photo_url: z.string().url().nullish(), active: z.boolean().default(true),
   });
-  const cols = (b) => [b.name, b.weight_kg, b.price, b.description ?? null, b.photo_url ?? null, b.active];
+  const cols = (b) => [b.name, b.brand ?? null, b.weight_kg, b.price, b.description ?? null, b.photo_url ?? null, b.active];
   r.post('/products', can('catalog'), route(async (req, res) => {
     const b = product.parse(req.body);
     const p = await db.tx(async (c) => {
       const { rows: [p] } = await c.query(
-        'INSERT INTO products (name, weight_kg, price, description, photo_url, active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', cols(b));
+        'INSERT INTO products (name, brand, weight_kg, price, description, photo_url, active) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *', cols(b));
       await c.query('INSERT INTO stock (product_id) VALUES ($1)', [p.id]);
       return p;
     });
@@ -90,7 +90,7 @@ export default function adminRoutes({ db, authenticate, notifier }) {
   r.put('/products/:id', can('catalog'), route(async (req, res) => {
     const b = product.parse(req.body);
     const { rows: [p] } = await db.query(
-      'UPDATE products SET name=$1, weight_kg=$2, price=$3, description=$4, photo_url=$5, active=$6 WHERE id=$7 RETURNING *',
+      'UPDATE products SET name=$1, brand=$2, weight_kg=$3, price=$4, description=$5, photo_url=$6, active=$7 WHERE id=$8 RETURNING *',
       [...cols(b), Number(req.params.id) || 0]);
     if (!p) fail(404, 'Produit introuvable');
     await audit(db, req.user.id, 'modification_produit', `#${p.id} prix ${p.price}`);
@@ -126,3 +126,4 @@ export default function adminRoutes({ db, authenticate, notifier }) {
   list('/incidents', 'orders_read', `SELECT i.*, u.full_name AS reporter FROM incidents i JOIN users u ON u.id=i.reporter_id ORDER BY i.id DESC LIMIT 100`);
   return r;
 }
+
