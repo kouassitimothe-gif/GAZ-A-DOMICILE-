@@ -3,7 +3,9 @@ INSERT INTO zones (commune, delivery_fee, driver_fee) VALUES
  ('Abobo',1000,600),('Adjamé',1000,600),('Anyama',1500,900),('Attécoubé',1000,600),('Bingerville',1500,900),
  ('Cocody',1000,600),('Koumassi',1000,600),('Marcory',1000,600),('Plateau',1000,600),('Port-Bouët',1500,900),
  ('Songon',2000,1200),('Treichville',1000,600),('Yopougon',1000,600);
-INSERT INTO products (brand, name, weight_kg, price, description) VALUES
+INSERT INTO products (brand, name, weight_kg, price, description)
+SELECT v.brand, v.name, v.weight_kg, v.price, v.description
+FROM (VALUES
  ('Pétro Ivoire','Gaz Pétro Ivoire 6 kg',6,2000,'Format pratique pour les petits foyers.'),
  ('Petroci','Gaz Petroci 6 kg',6,2000,'Format pratique pour les petits foyers.'),
  ('Corlay','Gaz Corlay 6 kg',6,2000,'Format pratique pour les petits foyers.'),
@@ -13,6 +15,8 @@ INSERT INTO products (brand, name, weight_kg, price, description) VALUES
  ('Petroci','Gaz Petroci 12 kg',12,5200,'Format familial et professionnel.'),
  ('Corlay','Gaz Corlay 12 kg',12,5200,'Format familial et professionnel.'),
  ('BAAO Energy','Gaz BAAO Energy 12 kg',12,5200,'Format familial et professionnel.'),
- ('SIMAM','Gaz SIMAM 12 kg',12,5200,'Format familial et professionnel.');
-INSERT INTO stock (product_id, full_available) SELECT id, 0 FROM products;
+ ('SIMAM','Gaz SIMAM 12 kg',12,5200,'Format familial et professionnel.')
+) AS v(brand, name, weight_kg, price, description)
+WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.brand=v.brand AND p.weight_kg=v.weight_kg);
+INSERT INTO stock (product_id, full_available) SELECT id, 0 FROM products ON CONFLICT (product_id) DO NOTHING;
 
