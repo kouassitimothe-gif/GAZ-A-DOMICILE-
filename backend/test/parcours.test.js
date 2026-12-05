@@ -1,0 +1,91 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHmac } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../src/app.js';
+
+let api, db, lastSms;
+const secret = 's'.repeat(40), webhookSecret = 'w'.repeat(40);
+const tokens = {};
+
+before(async () => {
+  const pg = new PGlite();
+  for (const f of ['schema.sql', 'seed.sql']) await pg.exec(await readFile(new URL(`../db/${f}`, import.meta.url), 'utf8'));
+  db = { query: (s, p) => pg.query(s, p), tx: (fn) => pg.transaction(fn) };
+  await db.query(`INSERT INTO users (full_name, phone, password_hash, role, verified) VALUES ('Admin','0700000000',$1,'super_admin',TRUE)`,
+    [await bcrypt.hash('motdepasse-admin', 4)]);
+  api = request(createApp({ db, secret, webhookSecret, notifier: { send: async (p, m) => { lastSms = m; } } }));
+});
+
+const as = (who, method, url) => api[method](url).set('Authorization', `Bearer ${tokens[who]}`);
+const ok = async (req, status = 200) => { const r = await req; assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
+const stockOf = async (id) => (await db.query('SELECT * FROM stock WHERE product_id=$1', [id])).rows[0];
+let addressId, driverId;
+const newOrder = (method, key, quantity = 2) => as('client', 'post', '/api/me/orders')
+  .send({ address_id: addressId, items: [{ product_id: 1, quantity }], payment_method: method, idempotency_key: key });
+const setStatus = (id, status, extra = {}) => as('admin', 'post', `/api/admin/orders/${id}/status`).send({ status, ...extra });
+
+test('inscription, OTP et connexion', async () => {
+  await ok(api.post('/api/auth/register').send({ full_name: 'Awa Koné', phone: '0701020304', password: 'secret-123' }), 201);
+  await ok(api.post('/api/auth/login').send({ phone: '0701020304', password: 'secret-123' }), 401);
+  tokens.client = (await ok(api.post('/api/auth/verify').send({ phone: '0701020304', code: lastSms.match(/\d{6}/)[0] }))).token;
+  tokens.admin = (await ok(api.post('/api/auth/login').send({ phone: '0700000000', password: 'motdepasse-admin' }))).token;
+});
+
+test('préparation : stock, livreur, adresse', async () => {
+  await ok(as('admin', 'post', '/api/admin/stock/movements').send({ product_id: 1, quantity: 10, source: 'exterieur', destination: 'full_available' }), 201);
+  driverId = (await ok(as('admin', 'post', '/api/admin/drivers').send({ full_name: 'Yao', phone: '0505050505', password: 'livreur-123', kind: 'independant', commission_type: 'pourcentage', commission_value: 10 }), 201)).id;
+  tokens.driver = (await ok(api.post('/api/auth/login').send({ phone: '0505050505', password: 'livreur-123' }))).token;
+  await ok(as('driver', 'put', '/api/driver/availability').send({ available: true }));
+  addressId = (await ok(as('client', 'post', '/api/me/addresses').send({ zone_id: 6, quartier: 'Angré' }), 201)).id;
+});
+
+test('commande en espèces jusqu’à la livraison', async () => {
+  const o = await ok(newOrder('especes', 'cle-commande-1'), 201);
+  assert.equal(o.total, 2 * 2000 + 1000);
+  assert.equal((await ok(newOrder('especes', 'cle-commande-1'), 201)).id, o.id, 'pas de doublon');
+  assert.equal((await stockOf(1)).reserved, 2);
+  await ok(setStatus(o.id, 'confirmee'));
+  await ok(setStatus(o.id, 'livreur_affecte', { driver_id: driverId }));
+  const [mission] = await ok(as('driver', 'get', '/api/driver/missions'));
+  assert.equal(mission.delivery_code, undefined);
+  await ok(as('driver', 'post', `/api/driver/missions/${o.id}/start`));
+  const wrong = o.delivery_code === '0000' ? '1111' : '0000';
+  await ok(as('driver', 'post', `/api/driver/missions/${o.id}/deliver`).send({ code: wrong, cash_collected: 5000 }), 400);
+  await ok(as('driver', 'post', `/api/driver/missions/${o.id}/deliver`).send({ code: o.delivery_code, cash_collected: 5000, empties_returned: 2 }));
+  const s = await stockOf(1);
+  assert.deepEqual([s.full_available, s.reserved, s.in_delivery, s.delivered, s.empty_returned], [8, 0, 0, 2, 2]);
+  const [f] = await ok(as('admin', 'get', '/api/admin/finance'));
+  assert.deepEqual([f.cash_collected, f.commissions], [5000, 400]);
+});
+
+test('paiement mobile : confirmation signée obligatoire', async () => {
+  const o = await ok(newOrder('wave', 'cle-commande-2', 1), 201);
+  await ok(setStatus(o.id, 'confirmee'));
+  await ok(setStatus(o.id, 'livreur_affecte', { driver_id: driverId }), 409);
+  const body = JSON.stringify({ order_id: o.id, reference: 'TX-1', amount: o.total, status: 'success' });
+  const hook = (sig) => api.post('/api/payments/webhook').set('Content-Type', 'application/json').set('x-signature', sig).send(body);
+  await ok(hook('00'), 401);
+  const sig = createHmac('sha256', webhookSecret).update(body).digest('hex');
+  await ok(hook(sig));
+  await ok(hook(sig));
+  await ok(setStatus(o.id, 'livreur_affecte', { driver_id: driverId }));
+  const cancelled = await ok(setStatus(o.id, 'annulee', { reason: 'Test' }));
+  assert.equal(cancelled.payment_status, 'a_rembourser');
+  assert.equal((await stockOf(1)).full_available, 8);
+});
+
+test('stock insuffisant : rien n’est enregistré', async () => {
+  await ok(newOrder('especes', 'cle-commande-3', 50), 409);
+  assert.equal((await stockOf(1)).reserved, 0);
+});
+
+test('permissions et tableau de bord', async () => {
+  await ok(as('client', 'get', '/api/admin/orders'), 403);
+  await ok(api.get('/api/admin/orders'), 401);
+  const d = await ok(as('admin', 'get', '/api/admin/dashboard?from=2000-01-01&to=2100-01-01'));
+  assert.equal(d.revenue, 5000);
+});

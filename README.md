@@ -1,2 +1,78 @@
-# GAZ-A-DOMICILE-
-GAZ À DOMICILE vous livre vos bouteilles de gaz butane de 6 kg et 12 kg directement chez vous, partout à Abidjan. Commandez facilement, payez selon votre préférence et profitez d’un service rapide, fiable et sécurisé, 7j/7. Votre gaz, sans déplacement et sans stress !
+# GAZ À DOMICILE — version de base (début de MVP)
+
+```
+backend/          API Node.js (Express) + PostgreSQL
+web/              Site client + administration (React, Vite)
+mobile/client/    Application client (React Native, Expo)
+mobile/livreur/   Application livreur (React Native, Expo)
+docs/             État d'avancement par rapport au cahier des charges
+```
+
+## Démarrage
+
+Prérequis : Node.js 22 ou plus, et Docker (ou un PostgreSQL installé).
+
+### 1. Base de données et API
+    docker compose up -d
+    cd backend
+    npm install
+    cp .env.example .env     # remplir JWT_SECRET, PAYMENT_WEBHOOK_SECRET, ADMIN_PASSWORD
+    npm run db:init          # une seule fois
+    npm run dev
+
+### 2. Site web et administration
+    cd web
+    npm install
+    npm run dev              # http://localhost:5173
+
+Connectez-vous avec ADMIN_PHONE / ADMIN_PASSWORD pour l'administration.
+
+### Paiement Wave
+Le parcours de paiement Wave est intégré côté serveur et reste désactivé tant que les variables `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET` et `PUBLIC_WEB_URL` ne sont pas renseignées dans `backend/.env`. `PUBLIC_WEB_URL` doit être l'adresse HTTPS publique du site. Configurez aussi l'URL webhook publique `https://votre-domaine/api/payments/webhook` dans le portail Wave Business avec la signature HMAC activée. Le site et l'application mobile ouvrent la page de paiement Wave dans le navigateur. La clé API et le secret webhook doivent rester côté serveur.
+
+Orange Money reste désactivé jusqu'à l'activation du compte marchand et la remise des informations d'intégration propres au compte.
+
+### 3. Applications mobiles (dans mobile/client ou mobile/livreur)
+    npm install
+    cp .env.example .env     # mettre l'adresse IP de votre ordinateur
+    npx expo start           # scanner le QR code avec Expo Go
+
+Si Expo Go refuse la version du projet, mettez Expo Go à jour.
+
+## Premier essai
+1. Administration > Stocks : entrer des bouteilles (Extérieur → Pleines).
+2. Administration > Livreurs : créer un livreur, qui se déclare disponible dans son application.
+3. Créer un compte client (le code OTP s'affiche dans la console de l'API).
+4. Commander en espèces, confirmer, affecter le livreur, livrer avec le code client.
+
+## Tests
+    cd backend && npm test
+
+## Avant toute mise en production
+- Les prix et frais dans `backend/db/seed.sql` sont **fictifs**.
+- Brancher un fournisseur SMS (`backend/src/services/notify.js`) ; sans lui, aucun code ne part hors développement.
+- Renseigner les clés Wave du compte marchand ; Orange Money nécessite son accès marchand/API distinct.
+- Héberger en HTTPS, planifier et tester les sauvegardes.
+- Vérifier les obligations ARTCI (données personnelles) et les règles de sécurité sur le gaz.
+- Faire relire la sécurité par un développeur.
+
+## Publier le site web avec GitHub et Netlify
+
+Le fichier `netlify.toml` règle le répertoire `web`, la commande `npm run build` et le dossier publié `dist`. Le fichier `web/public/_redirects` permet au site React de gérer ses routes. Netlify construit le site à chaque envoi sur la branche principale.
+
+1. Créez un dépôt GitHub nommé `gaz-a-domicile`.
+2. Dans un terminal ouvert dans le dossier du projet, envoyez les fichiers :
+   ```sh
+   git init
+   git add .
+   git commit -m "Première version de GAZ À DOMICILE"
+   git branch -M main
+   git remote add origin https://github.com/VOTRE-NOM/gaz-a-domicile.git
+   git push -u origin main
+   ```
+3. Dans Netlify, choisissez **Add new project → Import an existing project → GitHub**, sélectionnez `gaz-a-domicile`, puis lancez le déploiement.
+4. Netlify vous attribue une adresse publique `*.netlify.app`. À chaque `git push`, le site se redéploie.
+
+### API et base de données
+
+Netlify publie le site web statique ; il n'héberge pas automatiquement l'API Express ni PostgreSQL de ce projet. Pour que connexion, catalogue, commandes et paiements fonctionnent sur le site publié, hébergez aussi `backend/` et PostgreSQL, puis définissez dans les variables Netlify `VITE_API_BASE_URL=https://VOTRE-API/api`. Dans l'environnement du serveur API, définissez `CORS_ORIGIN` sur l'adresse `https://*.netlify.app` de votre site. Gardez les secrets de paiement et la base de données uniquement sur le serveur API, jamais dans les variables `VITE_*`.
