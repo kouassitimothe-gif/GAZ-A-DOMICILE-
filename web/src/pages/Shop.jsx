@@ -2,6 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { api, fcfa, STATUS, PAYMENTS } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 
+const DEMO_PRODUCTS = [
+  { id: 6, name: 'Bouteille de gaz butane 6 kg', description: 'Format pratique pour les petits foyers.', price: 2000, in_stock: true },
+  { id: 12, name: 'Bouteille de gaz butane 12 kg', description: 'Format familial et professionnel.', price: 5200, in_stock: true },
+];
+
 export default function Shop({ user, askLogin }) {
   const products = useData('/products');
   const zones = useData('/zones');
@@ -16,6 +21,8 @@ export default function Shop({ user, askLogin }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [paymentReturnOrder, setPaymentReturnOrder] = useState(null);
+
+  const catalog = Array.isArray(products.data) ? products.data : products.error ? DEMO_PRODUCTS : [];
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -37,7 +44,7 @@ export default function Shop({ user, askLogin }) {
   }, [paymentReturnOrder, orders.data]);
 
   const items = Object.entries(cart).filter(([, q]) => q > 0).map(([id, q]) => ({ product_id: Number(id), quantity: q }));
-  const subtotal = items.reduce((s, i) => s + i.quantity * (products.data?.find((p) => p.id === i.product_id)?.price ?? 0), 0);
+  const subtotal = items.reduce((s, i) => s + i.quantity * (catalog.find((p) => String(p.id) === String(i.product_id))?.price ?? 0), 0);
   const address = addresses.data?.find((x) => x.id === Number(o.address_id));
   const qty = (id, d) => { setCart({ ...cart, [id]: Math.max(0, Math.min(50, (cart[id] ?? 0) + d)) }); setKey(crypto.randomUUID()); };
   const run = async (fn) => { setBusy(true); setMessage(''); try { await fn(); } catch (e) { setMessage(e.message); } setBusy(false); };
@@ -81,9 +88,9 @@ export default function Shop({ user, askLogin }) {
   return (
     <>
       <div className="card"><h1>Votre gaz livré à domicile à Abidjan</h1><p>Choisissez votre bouteille, indiquez votre adresse, suivez votre commande.</p></div>
-      {products.error && <p className="error">{products.error}</p>}
+      {products.error && <p className="notice" role="status">Aperçu de démonstration : l’API de commandes n’est pas encore reliée. Les produits affichés et leurs prix sont indicatifs.</p>}
       <div className="grid">
-        {products.data?.map((p) => (
+        {catalog.map((p) => (
           <div className="card" key={p.id}>
             <h3>{p.name}</h3><p>{p.description}</p><p className="big">{fcfa(p.price)}</p>
             <p>{p.in_stock ? 'Disponible' : 'En rupture'}</p>

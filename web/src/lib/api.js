@@ -8,9 +8,11 @@ export async function api(path, { method = 'GET', body } = {}) {
     headers: { 'Content-Type': 'application/json', ...(getToken() && { Authorization: `Bearer ${getToken()}` }) },
     body: body && JSON.stringify(body),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erreur réseau');
-  return data;
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || 'Erreur réseau');
+  if (res.status !== 204 && data === null)
+    throw new Error('API non disponible. Le site est en aperçu; les commandes seront activées après configuration du serveur.');
+  return data ?? {};
 }
 export const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
 export const STATUS = {

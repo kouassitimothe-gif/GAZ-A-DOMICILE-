@@ -15,6 +15,7 @@ table { width:100%; border-collapse:collapse; font-size:.9rem; }
 th, td { text-align:left; padding:8px; border-bottom:1px solid #e5e8f0; vertical-align:top; }
 td input, td select { min-width:90px; }
 .error { color:var(--rouge); font-weight:600; }
+.notice { background:#fff5d6; border-left:4px solid #e1a100; border-radius:8px; color:#664800; padding:12px 14px; }
 .big { font-size:1.8rem; font-weight:700; color:var(--bleu); }
 .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
 .address-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-top:1px solid #e5e8f0; }
