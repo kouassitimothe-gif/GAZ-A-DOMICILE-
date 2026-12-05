@@ -19,10 +19,10 @@ export default function Admin({ role }) {
   const [tab, setTab] = useState(0);
   const Page = tabs[tab][1];
   return (
-    <>
-      <div className="tabs">{tabs.map(([name], i) => <button key={name} className={i === tab ? '' : 'alt'} onClick={() => setTab(i)}>{name}</button>)}</div>
-      <Page />
-    </>
+    <div className="admin-shell">
+      <aside className="admin-sidebar"><div className="admin-brand">GAZ <span>À DOMICILE</span></div><nav>{tabs.map(([name], i) => <button key={name} className={i === tab ? 'selected' : ''} onClick={() => setTab(i)}>{name}</button>)}</nav></aside>
+      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1><span className="demo-badge">Données d’exemple</span></div><Page /></main>
+    </div>
   );
 }
 
@@ -41,6 +41,7 @@ function Dashboard() {
   const today = new Date().toISOString().slice(0, 10);
   const [p, setP] = useState({ from: today, to: today });
   const { data: d, error } = useData(`/admin/dashboard?from=${p.from}&to=${p.to}`);
+  if (!d) return <DemoDashboard error={error} />;
   return (
     <>
       <div className="grid">
@@ -64,6 +65,18 @@ function Dashboard() {
       </>}
     </>
   );
+}
+
+function DemoDashboard({ error }) {
+  const payments = [['Espèces', 38], ['Wave', 27], ['Orange Money', 21], ['MTN MoMo', 9], ['Moov Money', 5]];
+  const orders = [['1042', 'Awa K.', 'Cocody', '8 200', 'En livraison'], ['1041', 'Koffi B.', 'Yopougon', '3 000', 'Livrée'], ['1040', 'Mariam T.', 'Marcory', '6 200', 'À affecter'], ['1039', 'Serge A.', 'Abobo', '3 000', 'Livrée']];
+  return <div className="admin-dashboard">
+    {error && <p className="demo-caption">L’API n’est pas reliée : les chiffres ci-dessous sont des exemples.</p>}
+    <div className="admin-kpis">{[['Chiffre d’affaires livré','186 400 FCFA'],['Commandes du jour','34'],['Clients inscrits','212'],['Livreurs disponibles','5']].map(([label,value])=><article className="admin-card" key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
+    <div className="admin-panels"><section className="admin-card"><h2>Commandes récentes (FCFA)</h2><div className="table-wrap"><table><thead><tr><th>N°</th><th>Client</th><th>Commune</th><th>Total</th><th>Statut</th></tr></thead><tbody>{orders.map((o)=><tr key={o[0]}><td>{o[0]}</td><td>{o[1]}</td><td>{o[2]}</td><td>{o[3]}</td><td><span className={`status-pill ${o[4]==='Livrée'?'success':''}`}>{o[4]}</span></td></tr>)}</tbody></table></div></section>
+      <section className="admin-card payment-chart"><h2>Répartition des paiements</h2>{payments.map(([name,value])=><div className="bar-row" key={name}><span>{name}</span><i><b style={{width:`${value}%`}}/></i><strong>{value}%</strong></div>)}</section></div>
+    <section className="admin-card stock-panel"><h2>Stock des bouteilles</h2><div className="table-wrap"><table><thead><tr><th>Format</th><th>Pleines</th><th>Réservées</th><th>Vides</th><th>Alerte</th></tr></thead><tbody><tr><td>6 kg</td><td>48</td><td>7</td><td>22</td><td>—</td></tr><tr><td>12 kg</td><td>8</td><td>3</td><td>15</td><td><span className="status-pill danger">Stock faible</span></td></tr></tbody></table></div></section>
+  </div>;
 }
 
 function Orders() {

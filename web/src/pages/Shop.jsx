@@ -1,153 +1,143 @@
-import React, { useEffect, useState } from 'react';
-import { api, fcfa, STATUS, PAYMENTS } from '../lib/api.js';
+import React, { useState } from 'react';
+import { api, fcfa } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 
 const DEMO_PRODUCTS = [
-  { id: 6, name: 'Bouteille de gaz butane 6 kg', description: 'Format pratique pour les petits foyers.', price: 2000, in_stock: true },
-  { id: 12, name: 'Bouteille de gaz butane 12 kg', description: 'Format familial et professionnel.', price: 5200, in_stock: true },
+  { id: 6, name: 'Gaz butane 6 kg', description: 'Format pratique pour les petits foyers.', price: 2000, in_stock: true },
+  { id: 12, name: 'Gaz butane 12 kg', description: 'Format familial et professionnel.', price: 5200, in_stock: true },
 ];
+const PAYMENT_OPTIONS = [
+  ['orange_money', 'Orange Money', '#e65a00'], ['mtn_momo', 'MTN MoMo', '#e5b500'],
+  ['wave', 'Wave', '#079bc2'], ['moov_money', 'Moov Money', '#1466b4'], ['especes', 'Espèces à la livraison', '#19804b'],
+];
+const DEMO_ORDER = { id: 1042, status: 'en_livraison', client: 'Awa K.', driver: 'Yao K.', code: '4827' };
+
+function Glyph({ name, size = 26 }) {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  const paths = {
+    home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></>,
+    grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    cart: <><path d="M3 4h2l2.3 11.1a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 1.9-1.5L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></>,
+    truck: <><path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z"/><circle cx="7.5" cy="19" r="1.7"/><circle cx="18" cy="19" r="1.7"/></>,
+    pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.4"/></>,
+    back: <><path d="m15 18-6-6 6-6"/></>,
+    flame: <><path d="M12 22c5 0 8-3.6 8-8 0-3.6-2.2-6-4.4-8.1-.1 2.5-1.2 3.8-2.4 4.4C13.1 6.3 11.1 3 8.8 2 9.2 6.6 5 9.1 5 14c0 4.7 2.7 8 7 8Z"/><path d="M12 21c2.3 0 3.7-1.5 3.7-3.6 0-1.5-.8-2.7-1.8-3.7-.3 1.5-1.3 2.2-2.1 2.7-.2-1.5-1-2.5-2-3.2-.1 2.5-1.5 3.4-1.5 5.1 0 1.7 1.2 2.7 3.7 2.7Z" fill="currentColor" stroke="none"/></>,
+  };
+  return <svg {...common}>{paths[name]}</svg>;
+}
+
+function Bottle({ small = false }) {
+  return <svg className={`bottle-icon${small ? ' small' : ''}`} viewBox="0 0 110 180" role="img" aria-label="Bouteille de gaz">
+    <rect x="28" y="7" width="54" height="34" rx="10" fill="#1044bb"/><rect x="37" y="16" width="36" height="17" rx="3" fill="white"/><rect x="46" y="23" width="18" height="14" fill="#c69120"/>
+    <path d="M24 46c0-11 8-18 19-18h24c11 0 19 7 19 18v9c9 8 14 18 14 31v46c0 20-13 34-32 34H42c-19 0-32-14-32-34V86c0-13 5-23 14-31Z" fill="#1044bb"/>
+    <path d="M55 70c4 16-12 22-12 35 0 9 6 16 16 16 11 0 19-8 19-19 0-8-4-15-11-22 0 8-3 12-7 15 0-11-2-19-5-25Z" fill="white"/>
+    <rect x="23" y="163" width="64" height="12" rx="5" fill="#092d78"/>
+  </svg>;
+}
+
+function PageHeader({ title, onBack }) {
+  return <div className="mobile-page-head"><button className="back-button" aria-label="Retour" onClick={onBack}><Glyph name="back" size={30}/></button><h1>{title}</h1></div>;
+}
+
+function BottomNav({ page, onNavigate, count }) {
+  const tabs = [['home', 'Accueil', 'home'], ['catalogue', 'Catalogue', 'grid'], ['panier', 'Panier', 'cart'], ['suivi', 'Suivi', 'truck']];
+  return <nav className="mobile-bottom-nav" aria-label="Navigation principale">{tabs.map(([id, label, icon]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => onNavigate(id)}>
+    <span className="nav-icon"><Glyph name={icon}/>{id === 'panier' && count > 0 && <i>{count}</i>}</span><span>{label}</span>
+  </button>)}</nav>;
+}
 
 export default function Shop({ user, askLogin }) {
   const products = useData('/products');
-  const zones = useData('/zones');
   const paymentMethods = useData('/payments/methods');
   const addresses = useData(user ? '/me/addresses' : null);
   const orders = useData(user ? '/me/orders' : null);
   const [cart, setCart] = useState({});
-  const [o, setO] = useState({ address_id: '', payment_method: 'especes', promo_code: '', instructions: '' });
-  const [a, setA] = useState({ id: null, zone_id: '', quartier: '', landmark: '' });
-  const [gps, setGps] = useState(null);
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [page, setPage] = useState('home');
+  const [payment, setPayment] = useState('wave');
+  const [promo, setPromo] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [paymentReturnOrder, setPaymentReturnOrder] = useState(null);
+  const catalog = Array.isArray(products.data) ? products.data : DEMO_PRODUCTS;
+  const demoMode = !Array.isArray(products.data) || Boolean(products.error);
+  const realAddress = addresses.data?.[0];
+  const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 1000 };
+  const available = paymentMethods.data?.available_methods || (demoMode ? PAYMENT_OPTIONS.map(([id]) => id) : ['especes']);
+  const items = Object.entries(cart).filter(([, quantity]) => quantity > 0).map(([id, quantity]) => ({ product_id: Number(id), quantity }));
+  const quantity = Object.values(cart).reduce((sum, n) => sum + n, 0);
+  const subtotal = items.reduce((sum, item) => sum + item.quantity * (catalog.find((product) => Number(product.id) === item.product_id)?.price || 0), 0);
+  const total = subtotal + (quantity ? address.delivery_fee : 0);
+  const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
+  const addToCart = (id) => { qty(id, 1); setMessage(''); };
+  const go = (next) => { setPage(next); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
-  const catalog = Array.isArray(products.data) ? products.data : products.error ? DEMO_PRODUCTS : [];
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const result = params.get('payment');
-    const id = Number(params.get('order'));
-    if (!result || !id) return;
-    setPaymentReturnOrder(id);
-    setMessage(result === 'success' ? 'Paiement reçu. Confirmation en cours…' : 'Paiement interrompu. Vous pouvez réessayer depuis vos commandes.');
-    orders.reload();
-    const timer = window.setInterval(() => orders.reload(), 2500);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 25000);
-    window.history.replaceState({}, '', window.location.pathname);
-    return () => { window.clearInterval(timer); window.clearTimeout(stop); };
-  }, [orders.reload]);
-
-  useEffect(() => {
-    if (paymentReturnOrder && orders.data?.find((x) => x.id === paymentReturnOrder)?.payment_status === 'paye')
-      setMessage(`Paiement de la commande n°${paymentReturnOrder} confirmé.`);
-  }, [paymentReturnOrder, orders.data]);
-
-  const items = Object.entries(cart).filter(([, q]) => q > 0).map(([id, q]) => ({ product_id: Number(id), quantity: q }));
-  const subtotal = items.reduce((s, i) => s + i.quantity * (catalog.find((p) => String(p.id) === String(i.product_id))?.price ?? 0), 0);
-  const address = addresses.data?.find((x) => x.id === Number(o.address_id));
-  const qty = (id, d) => { setCart({ ...cart, [id]: Math.max(0, Math.min(50, (cart[id] ?? 0) + d)) }); setKey(crypto.randomUUID()); };
-  const run = async (fn) => { setBusy(true); setMessage(''); try { await fn(); } catch (e) { setMessage(e.message); } setBusy(false); };
-
-  const saveAddress = (e) => { e.preventDefault(); run(async () => {
-    const saved = await api(a.id ? `/me/addresses/${a.id}` : '/me/addresses', {
-      method: a.id ? 'PUT' : 'POST', body: { zone_id: Number(a.zone_id), quartier: a.quartier, landmark: a.landmark, ...gps },
-    });
-    addresses.reload(); setO({ ...o, address_id: saved.id });
-    setA({ id: null, zone_id: '', quartier: '', landmark: '' }); setGps(null);
-  }); };
-  const editAddress = (x) => {
-    setA({ id: x.id, zone_id: String(x.zone_id), quartier: x.quartier, landmark: x.landmark ?? '' });
-    setGps(x.latitude == null ? null : { latitude: x.latitude, longitude: x.longitude });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const placeOrder = async () => {
+    if (!items.length) return;
+    if (demoMode) { setMessage('Aperçu uniquement : aucun paiement ni commande réelle ne sera effectué.'); return; }
+    if (!user) { askLogin(); return; }
+    if (!realAddress) { setMessage('Ajoute d’abord une adresse de livraison depuis ton compte.'); return; }
+    setBusy(true);
+    try {
+      const result = await api('/me/orders', { method: 'POST', body: { address_id: realAddress.id, items, payment_method: payment, idempotency_key: crypto.randomUUID() } });
+      if (payment !== 'especes') {
+        const checkout = await api('/payments/initiate', { method: 'POST', body: { order_id: result.id } });
+        window.location.assign(checkout.checkout_url); return;
+      }
+      setCart({}); await orders.reload(); setMessage(`Commande n°${result.id} enregistrée. Code de réception : ${result.delivery_code}`); go('suivi');
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
   };
-  const deleteAddress = (x) => run(async () => {
-    await api(`/me/addresses/${x.id}`, { method: 'DELETE' });
-    if (Number(o.address_id) === x.id) setO({ ...o, address_id: '' });
-    addresses.reload(); setMessage('Adresse supprimée.');
-  });
-  const locate = () => navigator.geolocation.getCurrentPosition(
-    (p) => setGps({ latitude: p.coords.latitude, longitude: p.coords.longitude }), () => setMessage('Position indisponible'));
-  const order = () => run(async () => {
-    const r = await api('/me/orders', { method: 'POST', body: {
-      address_id: Number(o.address_id), items, payment_method: o.payment_method,
-      promo_code: o.promo_code || undefined, instructions: o.instructions || undefined, idempotency_key: key } });
-    setCart({}); setKey(crypto.randomUUID()); orders.reload(); products.reload();
-    if (o.payment_method !== 'especes') {
-      const checkout = await api('/payments/initiate', { method: 'POST', body: { order_id: r.id } });
-      window.location.assign(checkout.checkout_url);
-      return;
-    }
-    setMessage(`Commande n°${r.id} enregistrée. Code de réception : ${r.delivery_code}`);
-  });
-  const payOrder = (id) => run(async () => {
-    const checkout = await api('/payments/initiate', { method: 'POST', body: { order_id: id } });
-    window.location.assign(checkout.checkout_url);
-  });
 
-  return (
-    <>
-      <div className="card"><h1>Votre gaz livré à domicile à Abidjan</h1><p>Choisissez votre bouteille, indiquez votre adresse, suivez votre commande.</p></div>
-      {products.error && <p className="notice" role="status">Aperçu de démonstration : l’API de commandes n’est pas encore reliée. Les produits affichés et leurs prix sont indicatifs.</p>}
-      <div className="grid">
-        {catalog.map((p) => (
-          <div className="card" key={p.id}>
-            <h3>{p.name}</h3><p>{p.description}</p><p className="big">{fcfa(p.price)}</p>
-            <p>{p.in_stock ? 'Disponible' : 'En rupture'}</p>
-            <button className="alt" onClick={() => qty(p.id, -1)} aria-label="Retirer">−</button> <b>{cart[p.id] ?? 0}</b>{' '}
-            <button disabled={!p.in_stock} onClick={() => qty(p.id, 1)} aria-label="Ajouter">+</button>
-          </div>
-        ))}
-      </div>
-      {!user ? <button onClick={askLogin}>Se connecter pour commander</button> : (
-        <>
-          <form className="card" onSubmit={saveAddress}>
-            <h2>{a.id ? 'Modifier mon adresse' : 'Nouvelle adresse'}</h2>
-            <select required value={a.zone_id} onChange={(e) => setA({ ...a, zone_id: e.target.value })}>
-              <option value="">Commune</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{z.commune}</option>)}
-            </select>
-            <input required placeholder="Quartier" value={a.quartier} onChange={(e) => setA({ ...a, quartier: e.target.value })} />
-            <input placeholder="Repère (pharmacie, école…)" value={a.landmark} onChange={(e) => setA({ ...a, landmark: e.target.value })} />
-            <button type="button" className="alt" onClick={locate}>{gps ? 'Position GPS ajoutée ✓' : 'Partager ma position'}</button>{' '}
-            <button disabled={busy}>{a.id ? 'Enregistrer les modifications' : 'Enregistrer'}</button>{' '}
-            {a.id && <button type="button" className="alt" onClick={() => { setA({ id: null, zone_id: '', quartier: '', landmark: '' }); setGps(null); }}>Quitter la modification</button>}
-          </form>
-          {!!addresses.data?.length && <div className="card">
-            <h2>Mes adresses enregistrées</h2>
-            {addresses.data.map((x) => <div className="address-row" key={x.id}>
-              <div><b>{x.commune}, {x.quartier}</b><br /><small>{x.landmark || 'Aucun repère'} · Livraison {fcfa(x.delivery_fee)}</small></div>
-              <div className="address-actions"><button type="button" className="alt" onClick={() => editAddress(x)}>Modifier</button>
-                <button type="button" className="alt" onClick={() => deleteAddress(x)}>Supprimer</button></div>
-            </div>)}
-          </div>}
-          <div className="card">
-            <h2>Ma commande</h2>
-            <select value={o.address_id} onChange={(e) => setO({ ...o, address_id: e.target.value })}>
-              <option value="">Adresse de livraison</option>
-              {addresses.data?.map((x) => <option key={x.id} value={x.id}>{x.commune}, {x.quartier}</option>)}
-            </select>
-            <select value={o.payment_method} onChange={(e) => setO({ ...o, payment_method: e.target.value })}>
-              {Object.entries(PAYMENTS).map(([k, v]) => <option key={k} value={k} disabled={k !== 'especes' && !paymentMethods.data?.available_methods?.includes(k)}>{v}{k !== 'especes' && !paymentMethods.data?.available_methods?.includes(k) ? ' (bientôt disponible)' : ''}</option>)}
-            </select>
-            <input placeholder="Code promo" value={o.promo_code} onChange={(e) => setO({ ...o, promo_code: e.target.value })} />
-            <textarea placeholder="Instructions" value={o.instructions} onChange={(e) => setO({ ...o, instructions: e.target.value })} />
-            <p>Produits : {fcfa(subtotal)} · Livraison : {address ? fcfa(address.delivery_fee) : '—'}</p>
-            <p className="big">Total : {fcfa(subtotal + (address?.delivery_fee ?? 0))}</p>
-            {o.payment_method !== 'especes' && <p>Le paiement s’ouvrira sur la page sécurisée de l’opérateur.</p>}
-            <button disabled={busy || !items.length || !address || (o.payment_method !== 'especes' && !paymentMethods.data?.available_methods?.includes(o.payment_method))} onClick={order}>Confirmer la commande</button>
-          </div>
-          {message && <p className="card">{message}</p>}
-          <div className="card scroll">
-            <h2>Mes commandes</h2><button className="alt" onClick={orders.reload}>Actualiser</button>
-            <table><tbody>{orders.data?.map((x) => (
-              <tr key={x.id}><td>n°{x.id}</td><td>{STATUS[x.status]}<br /><small>Paiement : {x.payment_status}</small></td><td>{fcfa(x.total)}</td>
-                <td>{!['livree', 'annulee'].includes(x.status) && <>Code : <b>{x.delivery_code}</b></>}</td>
-                <td>{x.payment_method !== 'especes' && x.payment_status !== 'paye' && !['livree', 'annulee'].includes(x.status) && <button onClick={() => payOrder(x.id)}>Payer / réessayer</button>}{' '}
-                  {['recue', 'en_attente'].includes(x.status) && <button className="alt" onClick={() => run(async () => { await api(`/me/orders/${x.id}/cancel`, { method: 'POST' }); orders.reload(); })}>Annuler</button>}</td></tr>
-            ))}</tbody></table>
-          </div>
-        </>
-      )}
-    </>
-  );
+  const Home = () => <>
+    <img className="brand-hero" src="/logo-gaz-a-domicile.jpg" alt="Logo GAZ À DOMICILE avec bouteille de gaz et maison" />
+    <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
+    <button className="address-card" onClick={() => go(user ? 'panier' : 'catalogue')}><span className="pin-icon"><Glyph name="pin" size={30}/></span><span><b>{address.commune}, {address.quartier}</b><small>Adresse de livraison</small></span></button>
+    <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
+    <div className="quick-formats">{catalog.slice(0, 2).map((product, index) => <button className="format-tile" key={product.id} onClick={() => { addToCart(product.id); go('panier'); }}><Bottle small/><span>{product.weight_kg || (index === 0 ? 6 : 12)} kg</span></button>)}</div>
+    {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
+  </>;
+
+  const Catalogue = () => <>
+    <PageHeader title="Catalogue" onBack={() => go('home')}/>
+    {products.error && <p className="demo-caption">Catalogue de démonstration · Prix indicatifs, à valider.</p>}
+    <div className="catalogue-list">{catalog.map((product, index) => <article className="product-card" key={product.id}>
+      <Bottle/><div className="product-info"><h2>{product.name || `Gaz butane ${index ? 12 : 6} kg`}</h2><p>{product.description || (index ? 'Format familial et professionnel.' : 'Format pratique pour les petits foyers.')}</p><strong>{fcfa(product.price)}</strong><button className="primary-cta" onClick={() => addToCart(product.id)}>Ajouter au panier</button></div>
+    </article>)}</div>
+    <aside className="safety-card"><b>Sécurité</b><span>Gardez la bouteille debout, dans un endroit aéré, loin de toute flamme.</span></aside>
+    <p className="demo-caption">Prix indicatifs, à valider.</p>
+  </>;
+
+  const Cart = () => <>
+    <PageHeader title="Mon panier" onBack={() => go('catalogue')}/>
+    {!items.length ? <div className="empty-state"><span>🛒</span><h2>Ton panier est vide</h2><p>Choisis une bouteille dans le catalogue pour commencer.</p><button className="primary-cta" onClick={() => go('catalogue')}>Voir le catalogue</button></div> : <>
+      <div className="cart-list">{items.map((item) => { const product = catalog.find((p) => Number(p.id) === item.product_id); if (!product) return null; return <article className="cart-row" key={item.product_id}><Bottle small/><div className="cart-product"><b>{product.name}</b><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(item.product_id, -1)}>−</button><b>{item.quantity}</b><button aria-label="Ajouter un article" onClick={() => qty(item.product_id, 1)}>+</button></div></article>; })}</div>
+      <div className="promo-card"><input placeholder="Code promo" value={promo} onChange={(event) => setPromo(event.target.value)}/><button className="navy-button" onClick={() => setMessage(promo ? 'Ce code promo sera vérifié à la connexion.' : 'Entre un code promo.')}>Appliquer</button></div>
+      <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>Livraison ({address.commune})</span><b>{fcfa(address.delivery_fee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>
+      <button className="primary-cta" onClick={() => go('paiement')}>Passer au paiement</button>
+      {message && <p className="demo-caption">{message}</p>}
+    </>}
+  </>;
+
+  const Payment = () => <>
+    <PageHeader title="Paiement" onBack={() => go('panier')}/><h2 className="section-title">Choisissez votre moyen de paiement</h2>
+    <div className="payment-options">{PAYMENT_OPTIONS.map(([id, name, color]) => <button key={id} className={`payment-option${payment === id ? ' selected' : ''}`} onClick={() => setPayment(id)}><i style={{ backgroundColor: color }}/><b>{name}</b><span className="radio-dot">{payment === id ? '●' : ''}</span></button>)}</div>
+    <div className="totals-card payment-total"><div><span>Livraison</span><b>{address.commune}, {address.quartier}</b></div><div className="grand-total"><b>Total à payer</b><strong>{fcfa(total)}</strong></div></div>
+    {demoMode && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
+    <button className="primary-cta" disabled={busy} onClick={placeOrder}>{busy ? 'Traitement…' : `Payer ${fcfa(total)}`}</button>
+    {message && <p className="notice" role="status">{message}</p>}
+  </>;
+
+  const Tracking = () => {
+    const activeOrder = orders.data?.[0];
+    return <>
+      <PageHeader title={`Suivi · Commande n°${activeOrder?.id || DEMO_ORDER.id}`} onBack={() => go('home')}/>
+      <div className="route-map" aria-label="Carte schématique de la livraison"><svg viewBox="0 0 360 175" preserveAspectRatio="none"><path d="M20 45H340M20 120H340M98 5V170M220 0V175M290 0 205 175"/><path className="route-line" d="M44 150 95 120H220V45H311"/><circle className="map-start" cx="160" cy="120" r="12"/><circle className="map-end" cx="311" cy="45" r="12"/></svg></div>
+      <div className="timeline-card">{[['Commande confirmée','14:05',true],['Bouteilles préparées','14:12',true],['Livreur en route','Arrivée estimée : 15 min',true],['Livrée','En attente',false]].map(([title, sub, done]) => <div className={`timeline-step${done ? ' done' : ''}`} key={title}><span>{done ? '✓' : ''}</span><div><b>{title}</b><small>{sub}</small></div></div>)}</div>
+      <div className="driver-card"><div><b>{activeOrder?.driver_name || DEMO_ORDER.driver}</b><small>Votre livreur</small></div><a href="tel:+225000000000" aria-label="Appeler le livreur">☎</a></div>
+      <div className="receipt-code"><span>Code de réception</span><strong>{activeOrder?.delivery_code || DEMO_ORDER.code}</strong></div>
+      {demoMode && <p className="demo-caption">Suivi de démonstration · Ces informations ne correspondent pas à une commande réelle.</p>}
+    </>;
+  };
+
+  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/> };
+  return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page} onNavigate={go} count={quantity}/></div>;
 }
