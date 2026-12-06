@@ -13,8 +13,11 @@ const DEMO_PRODUCTS = [
 const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
 const SUPPORT_PHONE = (import.meta.env.VITE_SUPPORT_PHONE || '').replace(/\D/g, '');
 const PAYMENT_OPTIONS = [
-  ['orange_money', 'Orange Money', '#e65a00'], ['mtn_momo', 'MTN MoMo', '#e5b500'],
-  ['wave', 'Wave', '#079bc2'], ['moov_money', 'Moov Money', '#1466b4'], ['especes', 'Espèces à la livraison', '#19804b'],
+  { id: 'orange_money', name: 'Orange Money', logo: 'orange-money.svg' },
+  { id: 'mtn_momo', name: 'MTN MoMo', logo: 'mtn-momo.png' },
+  { id: 'wave', name: 'Wave', logo: 'wave.png' },
+  { id: 'moov_money', name: 'Moov Money', logo: 'moov-money.png' },
+  { id: 'especes', name: 'Espèces à la livraison' },
 ];
 const DEMO_ORDER = { id: 1042, status: 'en_livraison', client: 'Awa K.', driver: 'Yao K.', code: '4827' };
 
@@ -27,6 +30,7 @@ function Glyph({ name, size = 26 }) {
     truck: <><path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z"/><circle cx="7.5" cy="19" r="1.7"/><circle cx="18" cy="19" r="1.7"/></>,
     pin: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.4"/></>,
     back: <><path d="m15 18-6-6 6-6"/></>,
+    cash: <><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 8h.01M18 16h.01"/></>,
     flame: <><path d="M12 22c5 0 8-3.6 8-8 0-3.6-2.2-6-4.4-8.1-.1 2.5-1.2 3.8-2.4 4.4C13.1 6.3 11.1 3 8.8 2 9.2 6.6 5 9.1 5 14c0 4.7 2.7 8 7 8Z"/><path d="M12 21c2.3 0 3.7-1.5 3.7-3.6 0-1.5-.8-2.7-1.8-3.7-.3 1.5-1.3 2.2-2.1 2.7-.2-1.5-1-2.5-2-3.2-.1 2.5-1.5 3.4-1.5 5.1 0 1.7 1.2 2.7 3.7 2.7Z" fill="currentColor" stroke="none"/></>,
   };
   return <svg {...common}>{paths[name]}</svg>;
@@ -88,7 +92,7 @@ export default function Shop({ user, askLogin }) {
   const demoMode = !Array.isArray(products.data) || Boolean(products.error);
   const realAddress = addresses.data?.[0];
   const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 1000 };
-  const available = paymentMethods.data?.available_methods || (demoMode ? PAYMENT_OPTIONS.map(([id]) => id) : ['especes']);
+  const available = paymentMethods.data?.available_methods || (demoMode ? PAYMENT_OPTIONS.map(({ id }) => id) : ['especes']);
   const cartLines = Object.entries(cart).filter(([, count]) => count > 0).map(([key, count]) => {
     const product = catalog.find((item) => item.cartKey === key);
     return product ? { key, product, quantity: count } : null;
@@ -188,7 +192,10 @@ export default function Shop({ user, askLogin }) {
 
   const Payment = () => <>
     <PageHeader title="Paiement" onBack={() => go('panier')}/><h2 className="section-title">Choisissez votre moyen de paiement</h2>
-    <div className="payment-options">{PAYMENT_OPTIONS.map(([id, name, color]) => <button key={id} className={`payment-option${payment === id ? ' selected' : ''}`} onClick={() => setPayment(id)}><i style={{ backgroundColor: color }}/><b>{name}</b><span className="radio-dot">{payment === id ? '●' : ''}</span></button>)}</div>
+    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} aria-pressed={payment === id} className={`payment-option${payment === id ? ' selected' : ''}`} onClick={() => setPayment(id)}>
+      {logo ? <img className={`payment-logo payment-logo-${id}`} src={`${import.meta.env.BASE_URL}payment-logos/${logo}`} alt=""/> : <Glyph name="cash" size={28}/>}
+      <b>{name}</b><span className="radio-dot" aria-hidden="true">{payment === id ? '●' : ''}</span>
+    </button>)}</div>
     <div className="totals-card payment-total"><div><span>Livraison</span><b>{address.commune}, {address.quartier}</b></div><div className="grand-total"><b>Total à payer</b><strong>{fcfa(total)}</strong></div></div>
     {demoMode && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
     <button className="primary-cta" disabled={busy} onClick={placeOrder}>{busy ? 'Traitement…' : `Payer ${fcfa(total)}`}</button>
@@ -210,4 +217,3 @@ export default function Shop({ user, askLogin }) {
   const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/> };
   return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page} onNavigate={go} count={quantity}/></div>;
 }
-
