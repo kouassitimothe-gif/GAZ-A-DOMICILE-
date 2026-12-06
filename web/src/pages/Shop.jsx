@@ -10,6 +10,7 @@ const DEMO_PRODUCTS = [
   price, in_stock: true,
 }));
 const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
+const SUPPORT_PHONE = (import.meta.env.VITE_SUPPORT_PHONE || '').replace(/\D/g, '');
 const PAYMENT_OPTIONS = [
   ['orange_money', 'Orange Money', '#e65a00'], ['mtn_momo', 'MTN MoMo', '#e5b500'],
   ['wave', 'Wave', '#079bc2'], ['moov_money', 'Moov Money', '#1466b4'], ['especes', 'Espèces à la livraison', '#19804b'],
@@ -101,6 +102,11 @@ export default function Shop({ user, askLogin }) {
   const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
   const addToCart = (id) => { qty(id, 1); setMessage(''); };
   const go = (next) => { setPage(next); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const contactSupport = (channel) => {
+    if (!SUPPORT_PHONE) { setMessage('Le numéro de contact GAZ À DOMICILE sera ajouté ici.'); return; }
+    if (channel === 'phone') window.location.href = `tel:+${SUPPORT_PHONE}`;
+    else window.open(`https://wa.me/${SUPPORT_PHONE}`, '_blank', 'noopener,noreferrer');
+  };
 
   const placeOrder = async () => {
     if (!items.length) return;
@@ -121,11 +127,19 @@ export default function Shop({ user, askLogin }) {
   };
 
   const Home = () => <>
+    <header className="home-topbar">
+      <div className="home-wordmark"><span className="home-mark"><Glyph name="flame" size={22}/></span><span><b>GAZ À DOMICILE</b><small>La bonne flamme, livrée chez vous</small></span></div>
+      <button className="account-button" onClick={() => user ? go('panier') : askLogin()}>{user ? 'Mon compte' : 'Se connecter / Créer un compte'}</button>
+    </header>
     <img className="brand-hero" src={`${import.meta.env.BASE_URL}logo-gaz-a-domicile.jpg`} alt="Logo GAZ À DOMICILE avec bouteille de gaz et maison" />
     <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
-    <button className="address-card" onClick={() => go(user ? 'panier' : 'catalogue')}><span className="pin-icon"><Glyph name="pin" size={30}/></span><span><b>{address.commune}, {address.quartier}</b><small>Adresse de livraison</small></span></button>
+    <p className="delivery-hours">Livraison de 8h à 18h</p>
+    {demoMode && <p className="offline-notice">Commande en ligne momentanément indisponible : appelez-nous ou écrivez-nous sur WhatsApp.</p>}
+    <button className="address-card" onClick={() => user ? go('panier') : askLogin()}><span className="pin-icon"><Glyph name="pin" size={24}/></span><span><b>{realAddress ? `${address.commune}, ${address.quartier}` : 'Ajouter mon adresse'}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
-    <div className="quick-formats">{[6, 12].map((weight) => { const variants = catalog.filter((item) => Number(item.weight_kg) === weight); const product = variants.find((item) => item.brand?.toLowerCase() === 'petroci') || variants[0]; return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span>{weight} kg · Petroci</span></button>; })}</div>
+    <div className="quick-formats">{[6, 12].map((weight) => { const variants = catalog.filter((item) => Number(item.weight_kg) === weight); const product = variants.find((item) => item.brand?.toLowerCase() === 'petroci') || variants[0]; return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span><b>{weight} kg</b><strong>{fcfa(product.price)}</strong></span></button>; })}</div>
+    <div className="home-contact-actions"><button className="call-button" onClick={() => contactSupport('phone')}>Appeler</button><button className="whatsapp-button" onClick={() => contactSupport('whatsapp')}>WhatsApp</button></div>
+    {message && <p className="contact-message" role="status">{message}</p>}
     <section className="home-brand-section"><h2>Nos marques</h2><div className="brand-chips">{GAS_BRANDS.map((brand) => <button key={brand} onClick={() => {
       const selection = {};
       for (const weight of [6, 12]) {
@@ -135,6 +149,7 @@ export default function Shop({ user, askLogin }) {
       setSelectedBrands((current) => ({ ...current, ...selection })); go('catalogue');
     }}>{brand}</button>)}</div></section>
     <section className="how-it-works"><h2>Comment ça marche</h2><ol><li>Choisissez votre bouteille et la marque.</li><li>Indiquez votre adresse de livraison.</li><li>Recevez votre gaz et donnez votre code au livreur.</li></ol></section>
+    <aside className="safety-card home-safety"><b>Sécurité</b><span>Gardez la bouteille debout, dans un endroit aéré, loin de toute flamme. En cas d’odeur de gaz, n’allumez rien, aérez et éloignez-vous.</span></aside>
     {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
   </>;
 
