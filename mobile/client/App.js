@@ -8,6 +8,31 @@ import { Button, Card, Input, s } from './ui';
 import Auth from './Auth';
 
 const PAYMENTS = { especes: 'Espèces', orange_money: 'Orange Money', mtn_momo: 'MTN MoMo', wave: 'Wave', moov_money: 'Moov' };
+const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
+
+function catalogProducts(products) {
+  const catalog = [];
+  for (const weight of [6, 12]) {
+    const variants = products.filter((product) => Number(product.weight_kg) === weight);
+    const branded = variants.filter((product) => product.brand);
+    if (branded.length) {
+      catalog.push(...branded.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) })));
+      continue;
+    }
+    const base = variants[0];
+    if (!base) continue;
+    catalog.push(...GAS_BRANDS.map((brand) => ({
+      ...base,
+      id: `${base.id}-${brand.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      product_id: Number(base.id),
+      cartKey: `${base.id}-${brand}`,
+      brand,
+      name: `Gaz ${brand} ${weight} kg`,
+      weight_kg: weight,
+    })));
+  }
+  return catalog;
+}
 
 function Home({ logout }) {
   const [data, setData] = useState({ products: [], zones: [], addresses: [], orders: [], paymentMethods: ['especes'] });
@@ -15,6 +40,7 @@ function Home({ logout }) {
   const [addressId, setAddressId] = useState(null);
   const [editingAddressId, setEditingAddressId] = useState(null);
   const [payment, setPayment] = useState('especes');
+  const [selectedBrands, setSelectedBrands] = useState({});
   const [form, setForm] = useState({ zone_id: null, quartier: '', landmark: '' });
   const [gps, setGps] = useState(null);
   const [key, setKey] = useState(randomUUID);
@@ -31,10 +57,18 @@ function Home({ logout }) {
     return () => sub.remove();
   }, [load]);
 
-  const items = Object.entries(cart).filter(([, q]) => q > 0).map(([id, quantity]) => ({ product_id: Number(id), quantity }));
+  const catalog = catalogProducts(data.products);
+  const cartLines = Object.entries(cart).filter(([, q]) => q > 0).map(([key, quantity]) => {
+    const product = catalog.find((item) => item.cartKey === key);
+    return product ? { key, product, quantity } : null;
+  }).filter(Boolean);
+  const items = [...cartLines.reduce((grouped, line) => {
+    grouped.set(line.product.product_id, (grouped.get(line.product.product_id) ?? 0) + line.quantity);
+    return grouped;
+  }, new Map())].map(([product_id, quantity]) => ({ product_id, quantity }));
   const address = data.addresses.find((a) => a.id === addressId);
-  const total = items.reduce((t, i) => t + i.quantity * (data.products.find((p) => p.id === i.product_id)?.price ?? 0), 0) + (address?.delivery_fee ?? 0);
-  const qty = (id, d) => { setCart({ ...cart, [id]: Math.max(0, Math.min(50, (cart[id] ?? 0) + d)) }); setKey(randomUUID()); };
+  const total = cartLines.reduce((sum, line) => sum + line.quantity * line.product.price, 0) + (address?.delivery_fee ?? 0);
+  const qty = (id, d) => { setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] ?? 0) + d)) })); setKey(randomUUID()); };
 
   const locate = () => run(async () => {
     const { granted } = await Location.requestForegroundPermissionsAsync();
@@ -63,7 +97,8 @@ function Home({ logout }) {
     }) },
   ]);
   const order = () => run(async () => {
-    const o = await api('/me/orders', { method: 'POST', body: { address_id: addressId, items, payment_method: payment, idempotency_key: key } });
+    const brandNote = cartLines.map((line) => `${line.quantity} x ${line.product.brand} ${line.product.weight_kg} kg`).join(', ');
+    const o = await api('/me/orders', { method: 'POST', body: { address_id: addressId, items, instructions: `Marques choisies : ${brandNote}`, payment_method: payment, idempotency_key: key } });
     setCart({}); setKey(randomUUID()); await load();
     if (payment !== 'especes') {
       const checkout = await api('/payments/initiate', { method: 'POST', body: { order_id: o.id } });
@@ -79,12 +114,20 @@ function Home({ logout }) {
 
   return (
     <>
-      {data.products.map((p) => (
-        <Card key={p.id} title={p.name}>
-          <Text>{fcfa(p.price)} · {p.in_stock ? 'Disponible' : 'En rupture'}</Text>
-          <View style={s.row}><Button alt title="−" onPress={() => qty(p.id, -1)} /><Text>{cart[p.id] ?? 0}</Text><Button title="+" disabled={!p.in_stock} onPress={() => qty(p.id, 1)} /></View>
-        </Card>
-      ))}
+      {[6, 12].map((weight) => {
+        const variants = catalog.filter((product) => Number(product.weight_kg) === weight);
+        if (!variants.length) return null;
+        const selected = variants.find((product) => product.cartKey === selectedBrands[weight])
+          || variants.find((product) => product.brand?.toLowerCase() === 'petroci') || variants[0];
+        return <Card key={weight} title={`Gaz ${selected.brand || 'butane'} ${weight} kg`}>
+          <Text>Marque</Text>
+          <View style={s.row}>{variants.map((product) => <Button key={product.cartKey} alt={product.cartKey !== selected.cartKey}
+            title={product.brand || 'Marque à confirmer'} onPress={() => setSelectedBrands((current) => ({ ...current, [weight]: product.cartKey }))} />)}</View>
+          <Text>{fcfa(selected.price)} · {selected.in_stock ? 'Disponible' : 'En rupture'}</Text>
+          <View style={s.row}><Button alt title="−" onPress={() => qty(selected.cartKey, -1)} /><Text>{cart[selected.cartKey] ?? 0}</Text>
+            <Button title="Ajouter" disabled={!selected.in_stock} onPress={() => qty(selected.cartKey, 1)} /></View>
+        </Card>;
+      })}
       <Card title="Adresse de livraison">
         {data.addresses.map((a) => <View key={a.id} style={s.row}>
           <Button alt={a.id !== addressId} title={`${a.commune}, ${a.quartier}`} onPress={() => setAddressId(a.id)} />
@@ -130,3 +173,4 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
