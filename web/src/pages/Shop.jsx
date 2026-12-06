@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, fcfa } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
+import SatelliteTrackingMap from '../components/SatelliteTrackingMap.jsx';
 
 const DEMO_PRODUCTS = [
   ['Pétro Ivoire', 6, 2500], ['Petroci', 6, 2500], ['Corlay', 6, 2500], ['BAAO Energy', 6, 2500], ['SIMAM', 6, 2500],
@@ -20,7 +21,7 @@ const TEST_DELIVERY_ORIGIN = {
 const PAYMENT_OPTIONS = [
   { id: 'orange_money', name: 'Orange Money', logo: 'orange-money.svg' },
   { id: 'mtn_momo', name: 'MTN MoMo', logo: 'mtn-momo.png' },
-  { id: 'wave', name: 'Wave', logo: 'wave.png' },
+  { id: 'wave', name: 'Wave', logo: 'wave-mark.png' },
   { id: 'moov_money', name: 'Moov Money', logo: 'moov-money.png' },
   { id: 'especes', name: 'Espèces à la livraison', logo: 'especes-livraison.png' },
 ];
@@ -80,6 +81,18 @@ export default function Shop({ user, askLogin }) {
   const [deliveryQuote, setDeliveryQuote] = useState(null);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quoteError, setQuoteError] = useState('');
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installHelp, setInstallHelp] = useState('');
+  useEffect(() => {
+    const captureInstall = (event) => { event.preventDefault(); setInstallPrompt(event); };
+    window.addEventListener('beforeinstallprompt', captureInstall);
+    return () => window.removeEventListener('beforeinstallprompt', captureInstall);
+  }, []);
+  const installApp = async () => {
+    if (!installPrompt) { setInstallHelp('Sur Android, ouvre le menu ⋮ ; sur iPhone, touche Partager. Choisis ensuite « Installer l’application » ou « Sur l’écran d’accueil ».'); return; }
+    await installPrompt.prompt();
+    setInstallPrompt(null);
+  };
   const catalog = (() => {
     if (!Array.isArray(products.data)) return DEMO_PRODUCTS.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) }));
     const rows = products.data;
@@ -185,6 +198,8 @@ export default function Shop({ user, askLogin }) {
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
     <div className="quick-formats">{[6, 12].map((weight) => { const variants = catalog.filter((item) => Number(item.weight_kg) === weight); const product = variants.find((item) => item.brand?.toLowerCase() === 'petroci') || variants[0]; return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span><b>{weight} kg</b><strong>{fcfa(product.price)}</strong></span></button>; })}</div>
     <div className="home-contact-actions"><button className="call-button" onClick={() => contactSupport('phone')}>Appeler</button><button className="whatsapp-button" onClick={() => contactSupport('whatsapp')}>WhatsApp</button></div>
+    <button className="install-app-button" onClick={installApp}>Installer GAZ À DOMICILE sur mon téléphone</button>
+    {installHelp && <p className="install-help" role="status">{installHelp}</p>}
     {message && <p className="contact-message" role="status">{message}</p>}
     <section className="home-brand-section"><h2>Nos marques</h2><div className="brand-chips">{GAS_BRANDS.map((brand) => <button key={brand} onClick={() => {
       const selection = {};
@@ -259,7 +274,7 @@ export default function Shop({ user, askLogin }) {
     const activeOrder = orders.data?.[0];
     return <>
       <PageHeader title={`Suivi · Commande n°${activeOrder?.id || DEMO_ORDER.id}`} onBack={() => go('home')}/>
-      <div className="route-map" aria-label="Carte schématique de la livraison"><svg viewBox="0 0 360 175" preserveAspectRatio="none"><path d="M20 45H340M20 120H340M98 5V170M220 0V175M290 0 205 175"/><path className="route-line" d="M44 150 95 120H220V45H311"/><circle className="map-start" cx="160" cy="120" r="12"/><circle className="map-end" cx="311" cy="45" r="12"/></svg></div>
+      <SatelliteTrackingMap />
       <div className="timeline-card">{[['Commande confirmée','14:05',true],['Bouteilles préparées','14:12',true],['Livreur en route','Arrivée estimée : 15 min',true],['Livrée','En attente',false]].map(([title, sub, done]) => <div className={`timeline-step${done ? ' done' : ''}`} key={title}><span>{done ? '✓' : ''}</span><div><b>{title}</b><small>{sub}</small></div></div>)}</div>
       <div className="driver-card"><div><b>{activeOrder?.driver_name || DEMO_ORDER.driver}</b><small>Votre livreur</small></div><a href="tel:+225000000000" aria-label="Appeler le livreur">☎</a></div>
       <div className="receipt-code"><span>Code de réception</span><strong>{activeOrder?.delivery_code || DEMO_ORDER.code}</strong></div>

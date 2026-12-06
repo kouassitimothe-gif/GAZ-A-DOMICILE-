@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "GAZ À DOMICILE",
+  "short_name": "Gaz à domicile",
+  "description": "Commandez votre gaz et faites-le livrer à Abidjan.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f5fc",
+  "theme_color": "#0c2f7b",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "./app-icon-192.jpg", "sizes": "192x192", "type": "image/jpeg", "purpose": "any" },
+    { "src": "./app-icon-512.jpg", "sizes": "512x512", "type": "image/jpeg", "purpose": "any" }
+  ]
+}

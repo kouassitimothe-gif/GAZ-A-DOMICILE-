@@ -114,12 +114,27 @@ button:disabled { cursor:not-allowed; opacity:.55; }
 .payment-total { margin-top:14px; }
 
 /* Order tracking */
-.route-map { height:184px; margin:0 0 13px; overflow:hidden; border-radius:22px; background:#dfe7f5; }
-.route-map svg { width:100%; height:100%; }
-.route-map svg>path { fill:none; stroke:#fff; stroke-width:9; }
-.route-map svg>.route-line { stroke:#1745bc; stroke-width:4; stroke-dasharray:8 6; }
-.map-start { fill:var(--red); stroke:white; stroke-width:5; }
-.map-end { fill:var(--navy); stroke:white; stroke-width:5; }
+.tracking-map-card { margin:0 0 13px; padding:11px; overflow:hidden; border-radius:22px; background:#fff; box-shadow:0 6px 22px #1234740b; }
+.tracking-map-heading { display:flex; align-items:center; justify-content:space-between; padding:1px 3px 9px; color:var(--navy); font-size:14px; }
+.tracking-map-heading span { padding:4px 8px; border-radius:99px; background:#fff0c7; color:#765400; font-size:11px; font-weight:750; }
+.route-map { height:250px; overflow:hidden; border-radius:15px; background:#dce5f1; }
+.route-map.leaflet-container { font:inherit; }
+.route-map .leaflet-control-attribution { padding:2px 5px; background:#ffffffdc; font-size:9px; }
+.route-map .leaflet-control-zoom { border:0; box-shadow:0 2px 10px #102b5a38; }
+.route-map .leaflet-control-zoom a { color:var(--navy); }
+.tracking-marker-wrap { display:grid; place-items:center; border:0; background:transparent; }
+.tracking-marker { display:grid; place-items:center; filter:drop-shadow(0 2px 3px #07194270); }
+.tracking-marker-rider { width:40px; height:40px; border:3px solid white; border-radius:50%; background:var(--red); font-size:23px; line-height:1; }
+.tracking-marker-destination svg { width:36px; height:44px; overflow:visible; filter:drop-shadow(0 2px 3px #07194270); }
+.tracking-marker-destination path { fill:var(--blue); stroke:#fff; stroke-width:1.5; }
+.tracking-marker-destination circle { fill:#fff; }
+.tracking-map-legend { display:flex; flex-wrap:wrap; gap:16px; padding:10px 3px 0; color:var(--muted); font-size:12px; font-weight:650; }
+.tracking-map-legend span { display:flex; align-items:center; gap:6px; }
+.tracking-map-legend i { display:grid; place-items:center; width:23px; height:23px; font-size:14px; font-style:normal; }
+.legend-rider { border:2px solid #fff; border-radius:50%; background:var(--red); }
+.legend-destination b { display:block; width:15px; height:15px; border:3px solid #fff; border-radius:50% 50% 50% 0; background:var(--blue); transform:rotate(-45deg); }
+.install-app-button { display:block; width:100%; min-height:42px; margin:10px 0 0; border:1px solid #cbd8f1; border-radius:13px; background:#fff; color:var(--navy); font-weight:750; }
+.install-help { margin:7px 2px 0; color:var(--muted); font-size:12px; }
 .timeline-card { padding:16px; }
 .timeline-step { display:flex; align-items:center; gap:12px; min-height:42px; }
 .timeline-step>span { display:grid; place-items:center; width:31px; height:31px; flex:none; border:2px solid #96a1b6; border-radius:50%; color:#fff; }
