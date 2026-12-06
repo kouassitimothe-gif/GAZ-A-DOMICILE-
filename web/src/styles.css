@@ -20,6 +20,7 @@ button:disabled { cursor:not-allowed; opacity:.55; }
 .brand-hero { display:block; width:100%; aspect-ratio:1.6/1; object-fit:cover; object-position:center 52%; border-radius:17px; background:#dce6f8; box-shadow:0 8px 20px #12347412; }
 .home-title { margin:12px 0 8px; color:var(--navy); font-size:clamp(20px,5.7vw,27px); font-weight:850; line-height:1.08; letter-spacing:-.035em; }
 .delivery-hours { margin:0 0 8px; color:var(--red); font-size:12px; font-weight:700; }
+.delivery-pricing-note { margin:-3px 0 8px; color:var(--blue); font-size:11px; font-weight:750; }
 .offline-notice { margin:0 0 8px; padding:9px 11px; border-radius:10px; background:#fff0c7; color:#71540a; font-size:10px; line-height:1.35; }
 .address-card { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; margin:0 0 8px; padding:9px 12px; border:0; border-radius:15px; background:var(--card); color:var(--ink); text-align:left; box-shadow:0 5px 16px #1234740d; }
 .pin-icon { display:grid; place-items:center; color:var(--red); }
@@ -92,12 +93,21 @@ button:disabled { cursor:not-allowed; opacity:.55; }
 .empty-state h2 { margin:10px 0 5px; }
 .empty-state p { color:var(--muted); }
 .section-title { margin:18px 0 12px; color:var(--navy); font-size:19px; }
+.delivery-estimate { display:flex; flex-direction:column; gap:8px; margin:12px 0; padding:14px; border:1px solid #d6e1f8; border-radius:18px; background:#e9effc; color:var(--ink); }
+.delivery-estimate>div b, .delivery-estimate>div small { display:block; }
+.delivery-estimate>div b { color:var(--navy); font-size:14px; }
+.delivery-estimate>div small, .delivery-location-note { color:var(--muted); font-size:12px; line-height:1.4; }
+.delivery-estimate>p { margin:0; color:var(--blue); font-size:13px; font-weight:750; }
+.delivery-estimate-button { min-height:42px; padding:9px 12px; border:0; border-radius:11px; background:var(--blue); color:white; font-size:13px; font-weight:750; }
+.delivery-estimate-button:disabled { opacity:.65; }
+.delivery-quote-error { color:#a31520; font-size:12px; }
 .payment-option { display:flex; align-items:center; gap:13px; min-height:66px; padding:11px 15px; border:2px solid transparent; color:var(--ink); text-align:left; }
 .payment-option.selected { border-color:var(--blue); }
 .payment-logo { display:block; flex:none; width:94px; height:36px; object-fit:contain; }
 .payment-logo-mtn_momo { width:92px; }
 .payment-logo-wave { width:86px; }
 .payment-logo-moov_money { width:38px; height:38px; border-radius:50%; background:#0866ad; }
+.payment-logo-especes { width:46px; height:46px; border-radius:10px; }
 .payment-option b { flex:1; font-size:16px; }
 .radio-dot { display:grid; place-items:center; width:21px; height:21px; border:1.7px solid #8792a7; border-radius:50%; color:var(--blue); font-size:15px; }
 .selected .radio-dot { border-color:var(--blue); }

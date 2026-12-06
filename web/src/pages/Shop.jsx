@@ -12,14 +12,23 @@ const DEMO_PRODUCTS = [
 }));
 const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
 const SUPPORT_PHONE = (import.meta.env.VITE_SUPPORT_PHONE || '').replace(/\D/g, '');
+const TEST_DELIVERY_ORIGIN = {
+  name: 'Abatta, Carrefour Cyber',
+  latitude: Number(import.meta.env.VITE_DELIVERY_ORIGIN_LATITUDE || 5.35035),
+  longitude: Number(import.meta.env.VITE_DELIVERY_ORIGIN_LONGITUDE || -3.92352),
+};
 const PAYMENT_OPTIONS = [
   { id: 'orange_money', name: 'Orange Money', logo: 'orange-money.svg' },
   { id: 'mtn_momo', name: 'MTN MoMo', logo: 'mtn-momo.png' },
   { id: 'wave', name: 'Wave', logo: 'wave.png' },
   { id: 'moov_money', name: 'Moov Money', logo: 'moov-money.png' },
-  { id: 'especes', name: 'Espèces à la livraison' },
+  { id: 'especes', name: 'Espèces à la livraison', logo: 'especes-livraison.png' },
 ];
 const DEMO_ORDER = { id: 1042, status: 'en_livraison', client: 'Awa K.', driver: 'Yao K.', code: '4827' };
+
+function deliveryFeeForDistance(distanceKm) {
+  return 500 + Math.max(0, Math.ceil(distanceKm - 1)) * 100;
+}
 
 function Glyph({ name, size = 26 }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
@@ -68,6 +77,9 @@ export default function Shop({ user, askLogin }) {
   const [promo, setPromo] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deliveryQuote, setDeliveryQuote] = useState(null);
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
   const catalog = (() => {
     if (!Array.isArray(products.data)) return DEMO_PRODUCTS.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) }));
     const rows = products.data;
@@ -91,7 +103,7 @@ export default function Shop({ user, askLogin }) {
   })();
   const demoMode = !Array.isArray(products.data) || Boolean(products.error);
   const realAddress = addresses.data?.[0];
-  const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 1000 };
+  const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 500 };
   const available = paymentMethods.data?.available_methods || (demoMode ? PAYMENT_OPTIONS.map(({ id }) => id) : ['especes']);
   const cartLines = Object.entries(cart).filter(([, count]) => count > 0).map(([key, count]) => {
     const product = catalog.find((item) => item.cartKey === key);
@@ -103,7 +115,8 @@ export default function Shop({ user, askLogin }) {
   }, new Map())].map(([product_id, count]) => ({ product_id, quantity: count }));
   const quantity = Object.values(cart).reduce((sum, n) => sum + n, 0);
   const subtotal = cartLines.reduce((sum, line) => sum + line.quantity * line.product.price, 0);
-  const total = subtotal + (quantity ? address.delivery_fee : 0);
+  const deliveryFee = deliveryQuote?.delivery_fee ?? address.delivery_fee;
+  const total = subtotal + (quantity ? deliveryFee : 0);
   const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
   const addToCart = (id) => { qty(id, 1); setMessage(''); };
   const go = (next) => { setPage(next); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -111,6 +124,33 @@ export default function Shop({ user, askLogin }) {
     if (!SUPPORT_PHONE) { setMessage('Le numéro de contact GAZ À DOMICILE sera ajouté ici.'); return; }
     if (channel === 'phone') window.location.href = `tel:+${SUPPORT_PHONE}`;
     else window.open(`https://wa.me/${SUPPORT_PHONE}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const calculateDelivery = async () => {
+    setQuoteBusy(true); setQuoteError('');
+    try {
+      if (!demoMode && realAddress?.latitude != null && realAddress?.longitude != null) {
+        setDeliveryQuote(await api(`/me/delivery-quote?address_id=${realAddress.id}`));
+        return;
+      }
+      if (!navigator.geolocation) throw new Error('La géolocalisation n’est pas disponible sur cet appareil.');
+      const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true, timeout: 12000, maximumAge: 60000,
+      }));
+      const destination = position.coords;
+      const routeUrl = new URL(`https://router.project-osrm.org/route/v1/driving/${TEST_DELIVERY_ORIGIN.longitude},${TEST_DELIVERY_ORIGIN.latitude};${destination.longitude},${destination.latitude}`);
+      routeUrl.searchParams.set('overview', 'false');
+      const response = await fetch(routeUrl);
+      if (!response.ok) throw new Error('Le calcul du trajet est momentanément indisponible.');
+      const result = await response.json();
+      const meters = result.code === 'Ok' ? result.routes?.[0]?.distance : null;
+      if (!Number.isFinite(meters)) throw new Error('Aucun trajet routier trouvé pour cette position.');
+      const distanceKm = Number((meters / 1000).toFixed(2));
+      setDeliveryQuote({ origin: TEST_DELIVERY_ORIGIN.name, distance_km: distanceKm, delivery_fee: deliveryFeeForDistance(distanceKm) });
+    } catch (error) {
+      setDeliveryQuote(null);
+      setQuoteError(error.code === 1 ? 'Autorise la position GPS pour calculer le trajet.' : error.message || 'Impossible de calculer le trajet.');
+    } finally { setQuoteBusy(false); }
   };
 
   const placeOrder = async () => {
@@ -139,6 +179,7 @@ export default function Shop({ user, askLogin }) {
     <img className="brand-hero" src={`${import.meta.env.BASE_URL}logo-gaz-a-domicile.jpg`} alt="Logo GAZ À DOMICILE avec bouteille de gaz et maison" />
     <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
     <p className="delivery-hours">Livraison de 8h à 18h</p>
+    <p className="delivery-pricing-note">Livraison dès 500 FCFA, calculée selon le trajet.</p>
     {demoMode && <p className="offline-notice">Commande en ligne momentanément indisponible : appelez-nous ou écrivez-nous sur WhatsApp.</p>}
     <button className="address-card" onClick={() => user ? go('panier') : askLogin()}><span className="pin-icon"><Glyph name="pin" size={24}/></span><span><b>{realAddress ? `${address.commune}, ${address.quartier}` : 'Ajouter mon adresse'}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
@@ -179,12 +220,23 @@ export default function Shop({ user, askLogin }) {
     <p className="demo-caption">Prix indicatifs, à valider.</p>
   </>;
 
+  const DeliveryEstimate = () => <section className="delivery-estimate">
+    <div><b>Tarif selon le trajet routier</b><small>500 FCFA jusqu’à 1 km, puis +100 FCFA par kilomètre commencé.</small></div>
+    {deliveryQuote && <p>{deliveryQuote.origin} · {deliveryQuote.distance_km} km</p>}
+    <button type="button" className="delivery-estimate-button" disabled={quoteBusy} onClick={calculateDelivery}>
+      {quoteBusy ? 'Calcul du trajet…' : deliveryQuote ? 'Actualiser le trajet GPS' : 'Calculer depuis ma position'}
+    </button>
+    <small className="delivery-location-note">Ta position sera envoyée au calculateur de trajet pour estimer la distance routière.</small>
+    {quoteError && <small className="delivery-quote-error" role="status">{quoteError}</small>}
+  </section>;
+
   const Cart = () => <>
     <PageHeader title="Mon panier" onBack={() => go('catalogue')}/>
     {!items.length ? <div className="empty-state"><span>🛒</span><h2>Ton panier est vide</h2><p>Choisis une bouteille dans le catalogue pour commencer.</p><button className="primary-cta" onClick={() => go('catalogue')}>Voir le catalogue</button></div> : <>
       <div className="cart-list">{cartLines.map(({ key, product, quantity: count }) => <article className="cart-row" key={key}><Bottle small/><div className="cart-product"><b>{product.name}</b><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(key, -1)}>−</button><b>{count}</b><button aria-label="Ajouter un article" onClick={() => qty(key, 1)}>+</button></div></article>)}</div>
       <div className="promo-card"><input placeholder="Code promo" value={promo} onChange={(event) => setPromo(event.target.value)}/><button className="navy-button" onClick={() => setMessage(promo ? 'Ce code promo sera vérifié à la connexion.' : 'Entre un code promo.')}>Appliquer</button></div>
-      <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>Livraison ({address.commune})</span><b>{fcfa(address.delivery_fee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>
+      <DeliveryEstimate/>
+      <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>{deliveryQuote ? `Livraison (${deliveryQuote.distance_km} km)` : 'Livraison (minimum)'}</span><b>{fcfa(deliveryFee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>
       <button className="primary-cta" onClick={() => go('paiement')}>Passer au paiement</button>
       {message && <p className="demo-caption">{message}</p>}
     </>}
@@ -196,9 +248,10 @@ export default function Shop({ user, askLogin }) {
       {logo ? <img className={`payment-logo payment-logo-${id}`} src={`${import.meta.env.BASE_URL}payment-logos/${logo}`} alt=""/> : <Glyph name="cash" size={28}/>}
       <b>{name}</b><span className="radio-dot" aria-hidden="true">{payment === id ? '●' : ''}</span>
     </button>)}</div>
-    <div className="totals-card payment-total"><div><span>Livraison</span><b>{address.commune}, {address.quartier}</b></div><div className="grand-total"><b>Total à payer</b><strong>{fcfa(total)}</strong></div></div>
+    <DeliveryEstimate/>
+    <div className="totals-card payment-total"><div><span>{deliveryQuote ? `Livraison · ${deliveryQuote.distance_km} km` : 'Livraison · minimum'}</span><b>{fcfa(deliveryFee)}</b></div><div className="grand-total"><b>Total à payer</b><strong>{fcfa(total)}</strong></div></div>
     {demoMode && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
-    <button className="primary-cta" disabled={busy} onClick={placeOrder}>{busy ? 'Traitement…' : `Payer ${fcfa(total)}`}</button>
+    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? `Payer ${fcfa(total)}` : 'Calculez la livraison pour continuer'}</button>
     {message && <p className="notice" role="status">{message}</p>}
   </>;
 

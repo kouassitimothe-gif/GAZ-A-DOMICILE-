@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { fail, audit } from '../http.js';
+import { quoteDelivery } from './delivery.js';
 
 /** Transitions autorisées entre statuts. */
 export const TRANSITIONS = {
@@ -36,6 +37,17 @@ const itemsOf = async (c, orderId) =>
   (await c.query('SELECT product_id, quantity FROM order_items WHERE order_id=$1 ORDER BY product_id', [orderId])).rows;
 
 export async function createOrder(db, clientId, input) {
+  const { rows: [existing] } = await db.query(
+    'SELECT * FROM orders WHERE client_id=$1 AND idempotency_key=$2', [clientId, input.idempotency_key]);
+  if (existing) return existing;
+
+  const { rows: [address] } = await db.query(
+    `SELECT a.latitude, a.longitude, z.active FROM addresses a JOIN zones z ON z.id=a.zone_id
+     WHERE a.id=$1 AND a.user_id=$2`, [input.address_id, clientId]);
+  if (!address) fail(404, 'Adresse introuvable');
+  if (!address.active) fail(409, 'Zone temporairement indisponible');
+  const deliveryQuote = await quoteDelivery({ latitude: address.latitude, longitude: address.longitude });
+
   return db.tx(async (c) => {
     const existing = await c.query('SELECT * FROM orders WHERE client_id=$1 AND idempotency_key=$2', [clientId, input.idempotency_key]);
     if (existing.rows[0]) return existing.rows[0];
@@ -65,13 +77,13 @@ export async function createOrder(db, clientId, input) {
       if (!promo) fail(400, 'Code promotionnel invalide');
       discount = Math.min(promo.discount, subtotal);
     }
-    const total = subtotal + zone.delivery_fee - discount;
+    const total = subtotal + deliveryQuote.delivery_fee - discount;
     const code = String(randomInt(0, 10000)).padStart(4, '0');
 
     const { rows: [order] } = await c.query(
       `INSERT INTO orders (client_id, address_id, payment_method, subtotal, delivery_fee, discount, total, instructions, delivery_code, idempotency_key)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [clientId, input.address_id, input.payment_method, subtotal, zone.delivery_fee, discount, total, input.instructions ?? null, code, input.idempotency_key]);
+      [clientId, input.address_id, input.payment_method, subtotal, deliveryQuote.delivery_fee, discount, total, input.instructions ?? null, code, input.idempotency_key]);
     for (const l of lines) {
       await c.query('INSERT INTO order_items VALUES ($1,$2,$3,$4)', [order.id, l.productId, l.quantity, l.price]);
       await moveStock(c, { productId: l.productId, quantity: l.quantity, source: 'full_available', destination: 'reserved', userId: clientId, orderId: order.id });

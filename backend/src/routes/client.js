@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { route, fail } from '../http.js';
 import { createOrder, changeStatus } from '../services/orders.js';
+import { quoteDelivery } from '../services/delivery.js';
 
 const id = z.number().int().positive();
 
@@ -19,6 +20,14 @@ export default function clientRoutes({ db, authenticate, notifier }) {
 
   const mine = Router();
   mine.use(authenticate('client'));
+
+  mine.get('/delivery-quote', route(async (req, res) => {
+    const { address_id: addressId } = z.object({ address_id: z.coerce.number().int().positive() }).parse(req.query);
+    const { rows: [address] } = await db.query(
+      'SELECT latitude, longitude FROM addresses WHERE id=$1 AND user_id=$2', [addressId, req.user.id]);
+    if (!address) fail(404, 'Adresse introuvable.');
+    res.json(await quoteDelivery({ latitude: address.latitude, longitude: address.longitude }));
+  }));
 
   mine.get('/addresses', route(async (req, res) => {
     res.json((await db.query(

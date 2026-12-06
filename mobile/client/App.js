@@ -40,6 +40,7 @@ function Home({ logout }) {
   const [addressId, setAddressId] = useState(null);
   const [editingAddressId, setEditingAddressId] = useState(null);
   const [payment, setPayment] = useState('especes');
+  const [deliveryQuote, setDeliveryQuote] = useState(null);
   const [selectedBrands, setSelectedBrands] = useState({});
   const [form, setForm] = useState({ zone_id: null, quartier: '', landmark: '' });
   const [gps, setGps] = useState(null);
@@ -56,6 +57,15 @@ function Home({ logout }) {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') load().catch((e) => Alert.alert('Erreur', e.message)); });
     return () => sub.remove();
   }, [load]);
+  useEffect(() => {
+    if (!addressId) { setDeliveryQuote(null); return undefined; }
+    let current = true;
+    setDeliveryQuote(null);
+    api(`/me/delivery-quote?address_id=${addressId}`)
+      .then((quote) => { if (current) setDeliveryQuote(quote); })
+      .catch((error) => { if (current) setDeliveryQuote({ error: error.message }); });
+    return () => { current = false; };
+  }, [addressId]);
 
   const catalog = catalogProducts(data.products);
   const cartLines = Object.entries(cart).filter(([, q]) => q > 0).map(([key, quantity]) => {
@@ -67,7 +77,8 @@ function Home({ logout }) {
     return grouped;
   }, new Map())].map(([product_id, quantity]) => ({ product_id, quantity }));
   const address = data.addresses.find((a) => a.id === addressId);
-  const total = cartLines.reduce((sum, line) => sum + line.quantity * line.product.price, 0) + (address?.delivery_fee ?? 0);
+  const total = cartLines.reduce((sum, line) => sum + line.quantity * line.product.price, 0)
+    + (address ? (deliveryQuote?.delivery_fee ?? 500) : 0);
   const qty = (id, d) => { setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] ?? 0) + d)) })); setKey(randomUUID()); };
 
   const locate = () => run(async () => {
@@ -130,7 +141,7 @@ function Home({ logout }) {
       })}
       <Card title="Adresse de livraison">
         {data.addresses.map((a) => <View key={a.id} style={s.row}>
-          <Button alt={a.id !== addressId} title={`${a.commune}, ${a.quartier}`} onPress={() => setAddressId(a.id)} />
+          <Button alt={a.id !== addressId} title={`${a.commune}, ${a.quartier}`} onPress={() => { setDeliveryQuote(null); setAddressId(a.id); }} />
           <Button alt title="Modifier" onPress={() => editAddress(a)} />
           <Button alt title="Supprimer" onPress={() => deleteAddress(a)} />
         </View>)}
@@ -138,14 +149,17 @@ function Home({ logout }) {
         <View style={s.row}>{data.zones.map((z) => <Button key={z.id} alt={z.id !== form.zone_id} title={z.commune} onPress={() => setForm({ ...form, zone_id: z.id })} />)}</View>
         <Input placeholder="Quartier" value={form.quartier} onChangeText={(quartier) => setForm({ ...form, quartier })} />
         <Input placeholder="Repère" value={form.landmark} onChangeText={(landmark) => setForm({ ...form, landmark })} />
-        <Button alt title={gps ? 'Position GPS ajoutée ✓' : 'Partager ma position'} onPress={locate} />
-        <Button title={editingAddressId ? 'Enregistrer les modifications' : 'Enregistrer l’adresse'} disabled={busy || !form.zone_id || form.quartier.length < 2} onPress={addAddress} />
+        <Text>La position GPS sert à calculer le trajet routier avec OpenStreetMap.</Text>
+        <Button alt title={gps ? 'Position GPS ajoutée ✓' : 'Partager ma position GPS'} onPress={locate} />
+        <Text>La livraison coûte 500 FCFA jusqu’à 1 km, puis 100 FCFA par kilomètre commencé.</Text>
+        <Button title={editingAddressId ? 'Enregistrer les modifications' : 'Enregistrer l’adresse'} disabled={busy || !form.zone_id || form.quartier.length < 2 || !gps} onPress={addAddress} />
         {editingAddressId && <Button alt title="Annuler la modification" onPress={() => { setEditingAddressId(null); setForm({ zone_id: null, quartier: '', landmark: '' }); setGps(null); }} />}
       </Card>
       <Card title="Paiement">
         <View style={s.row}>{Object.entries(PAYMENTS).map(([k, v]) => <Button key={k} alt={k !== payment} disabled={!data.paymentMethods.includes(k)} title={`${v}${data.paymentMethods.includes(k) ? '' : ' (bientôt)'}`} onPress={() => setPayment(k)} />)}</View>
+        {address && <Text>{deliveryQuote?.error ? deliveryQuote.error : deliveryQuote ? `Trajet routier : ${deliveryQuote.distance_km} km · Livraison : ${fcfa(deliveryQuote.delivery_fee)}` : 'Calcul du tarif selon la position GPS…'}</Text>}
         <Text style={s.h}>Total : {fcfa(total)}</Text>
-        <Button title="Confirmer la commande" disabled={busy || !items.length || !address} onPress={order} />
+        <Button title="Confirmer la commande" disabled={busy || !items.length || !address || !deliveryQuote?.delivery_fee} onPress={order} />
       </Card>
       <Card title="Mes commandes">
         {data.orders.map((o) => <View key={o.id} style={s.row}>
