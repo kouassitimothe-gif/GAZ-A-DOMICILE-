@@ -12,6 +12,13 @@ const DEMO_PRODUCTS = [
   price, in_stock: true,
 }));
 const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
+const GAS_BRAND_LOGOS = {
+  Petroci: 'https://www.petroci.ci/images/logo_petroci_interne-50ans.png',
+  'Pétro Ivoire': 'https://www.leb-ci.com/uploads/images/9948240c77bb18cba9fed13c69e04348.png',
+  Corlay: 'https://www.corlay.ci/wp-content/uploads/2024/06/cropped-cropped-logo@2x.png',
+  'BAAO Energy': 'https://baaoenergy.com/assets/optimized/logo-baao-h.png',
+  SIMAM: 'https://simam.ci/assets/front/images/Logo-C.png',
+};
 const SUPPORT_PHONE = (import.meta.env.VITE_SUPPORT_PHONE || '').replace(/\D/g, '');
 const TEST_DELIVERY_ORIGIN = {
   name: 'Abatta, Carrefour Cyber',
@@ -201,14 +208,14 @@ export default function Shop({ user, askLogin }) {
     <button className="install-app-button" onClick={installApp}>Installer GAZ À DOMICILE sur mon téléphone</button>
     {installHelp && <p className="install-help" role="status">{installHelp}</p>}
     {message && <p className="contact-message" role="status">{message}</p>}
-    <section className="home-brand-section"><h2>Nos marques</h2><div className="brand-chips">{GAS_BRANDS.map((brand) => <button key={brand} onClick={() => {
+    <section className="home-brand-section"><h2>Nos marques</h2><div className="brand-chips">{GAS_BRANDS.map((brand) => <button key={brand} type="button" aria-label={`Choisir ${brand}`} title={brand} onClick={() => {
       const selection = {};
       for (const weight of [6, 12]) {
         const product = catalog.find((item) => Number(item.weight_kg) === weight && item.brand?.toLowerCase() === brand.toLowerCase());
         if (product) selection[weight] = product.cartKey;
       }
       setSelectedBrands((current) => ({ ...current, ...selection })); go('catalogue');
-    }}>{brand}</button>)}</div></section>
+    }}><img src={GAS_BRAND_LOGOS[brand]} alt={brand} loading="lazy" /></button>)}</div></section>
     <section className="how-it-works"><h2>Comment ça marche</h2><ol><li>Choisissez votre bouteille et la marque.</li><li>Indiquez votre adresse de livraison.</li><li>Recevez votre gaz et donnez votre code au livreur.</li></ol></section>
     <aside className="safety-card home-safety"><b>Sécurité</b><span>Gardez la bouteille debout, dans un endroit aéré, loin de toute flamme. En cas d’odeur de gaz, n’allumez rien, aérez et éloignez-vous.</span></aside>
     {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
