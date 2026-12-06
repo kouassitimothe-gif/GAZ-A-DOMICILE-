@@ -126,4 +126,3 @@ export default function adminRoutes({ db, authenticate, notifier }) {
   list('/incidents', 'orders_read', `SELECT i.*, u.full_name AS reporter FROM incidents i JOIN users u ON u.id=i.reporter_id ORDER BY i.id DESC LIMIT 100`);
   return r;
 }
-

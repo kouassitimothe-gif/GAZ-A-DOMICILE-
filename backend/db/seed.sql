@@ -19,4 +19,3 @@ FROM (VALUES
 ) AS v(brand, name, weight_kg, price, description)
 WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.brand=v.brand AND p.weight_kg=v.weight_kg);
 INSERT INTO stock (product_id, full_available) SELECT id, 0 FROM products ON CONFLICT (product_id) DO NOTHING;
-

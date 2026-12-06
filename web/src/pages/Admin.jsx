@@ -266,4 +266,3 @@ function Incidents() {
     {incidents.data && !incidents.data.length && <p>Aucun incident signalé.</p>}
   </>;
 }
-

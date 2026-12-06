@@ -138,4 +138,3 @@ CREATE TABLE audit_log (
   detail TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
