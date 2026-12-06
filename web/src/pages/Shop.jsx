@@ -10,6 +10,7 @@ const DEMO_PRODUCTS = [
   description: weight_kg === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.',
   price, in_stock: true,
 }));
+const GAS_BRANDS = ['Pétro Ivoire', 'Petroci', 'Corlay', 'BAAO Energy', 'SIMAM'];
 const PAYMENT_OPTIONS = [
   ['orange_money', 'Orange Money', '#e65a00'], ['mtn_momo', 'MTN MoMo', '#e5b500'],
   ['wave', 'Wave', '#079bc2'], ['moov_money', 'Moov Money', '#1466b4'], ['especes', 'Espèces à la livraison', '#19804b'],
@@ -62,14 +63,41 @@ export default function Shop({ user, askLogin }) {
   const [promo, setPromo] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const catalog = Array.isArray(products.data) ? products.data : DEMO_PRODUCTS;
+  const catalog = (() => {
+    if (!Array.isArray(products.data)) return DEMO_PRODUCTS.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) }));
+    const rows = products.data;
+    const normalized = [];
+    for (const weight of [6, 12]) {
+      const variants = rows.filter((product) => Number(product.weight_kg) === weight);
+      if (!variants.length) continue;
+      const branded = variants.filter((product) => product.brand);
+      if (branded.length) {
+        normalized.push(...branded.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) })));
+      } else {
+        const base = variants[0];
+        normalized.push(...GAS_BRANDS.map((brand) => ({
+          ...base, id: `${base.id}-${brand.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          product_id: Number(base.id), cartKey: `${base.id}-${brand}`, brand,
+          name: `Gaz ${brand} ${weight} kg`, weight_kg: weight,
+        })));
+      }
+    }
+    return normalized.length ? normalized : DEMO_PRODUCTS.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) }));
+  })();
   const demoMode = !Array.isArray(products.data) || Boolean(products.error);
   const realAddress = addresses.data?.[0];
   const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 1000 };
   const available = paymentMethods.data?.available_methods || (demoMode ? PAYMENT_OPTIONS.map(([id]) => id) : ['especes']);
-  const items = Object.entries(cart).filter(([, quantity]) => quantity > 0).map(([id, quantity]) => ({ product_id: Number(id), quantity }));
+  const cartLines = Object.entries(cart).filter(([, count]) => count > 0).map(([key, count]) => {
+    const product = catalog.find((item) => item.cartKey === key);
+    return product ? { key, product, quantity: count } : null;
+  }).filter(Boolean);
+  const items = [...cartLines.reduce((grouped, line) => {
+    grouped.set(line.product.product_id, (grouped.get(line.product.product_id) || 0) + line.quantity);
+    return grouped;
+  }, new Map())].map(([product_id, count]) => ({ product_id, quantity: count }));
   const quantity = Object.values(cart).reduce((sum, n) => sum + n, 0);
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * (catalog.find((product) => Number(product.id) === item.product_id)?.price || 0), 0);
+  const subtotal = cartLines.reduce((sum, line) => sum + line.quantity * line.product.price, 0);
   const total = subtotal + (quantity ? address.delivery_fee : 0);
   const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
   const addToCart = (id) => { qty(id, 1); setMessage(''); };
@@ -82,7 +110,8 @@ export default function Shop({ user, askLogin }) {
     if (!realAddress) { setMessage('Ajoute d’abord une adresse de livraison depuis ton compte.'); return; }
     setBusy(true);
     try {
-      const result = await api('/me/orders', { method: 'POST', body: { address_id: realAddress.id, items, payment_method: payment, idempotency_key: crypto.randomUUID() } });
+    const brandNote = cartLines.map((line) => `${line.quantity} x ${line.product.brand} ${line.product.weight_kg} kg`).join(', ');
+      const result = await api('/me/orders', { method: 'POST', body: { address_id: realAddress.id, items, instructions: `Marques choisies : ${brandNote}`, payment_method: payment, idempotency_key: crypto.randomUUID() } });
       if (payment !== 'especes') {
         const checkout = await api('/payments/initiate', { method: 'POST', body: { order_id: result.id } });
         window.location.assign(checkout.checkout_url); return;
@@ -97,7 +126,7 @@ export default function Shop({ user, askLogin }) {
     <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
     <button className="address-card" onClick={() => go(user ? 'panier' : 'catalogue')}><span className="pin-icon"><Glyph name="pin" size={30}/></span><span><b>{address.commune}, {address.quartier}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
-    <div className="quick-formats">{[6, 12].map((weight) => { const product = catalog.find((item) => Number(item.weight_kg) === weight); return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.id); go('panier'); }}><Bottle small/><span>{weight} kg</span></button>; })}</div>
+    <div className="quick-formats">{[6, 12].map((weight) => { const product = catalog.find((item) => Number(item.weight_kg) === weight); return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span>{weight} kg</span></button>; })}</div>
     {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
   </>;
 
@@ -107,14 +136,14 @@ export default function Shop({ user, askLogin }) {
     <div className="catalogue-list">{[6, 12].map((weight) => {
       const variants = catalog.filter((product) => Number(product.weight_kg) === weight);
       if (!variants.length) return null;
-      const selected = variants.find((product) => Number(product.id) === Number(selectedBrands[weight])) || variants[0];
+      const selected = variants.find((product) => product.cartKey === selectedBrands[weight]) || variants[0];
       return <article className="product-card" key={weight}>
         <Bottle/><div className="product-info"><h2>Gaz butane {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
           <label className="brand-picker-label" htmlFor={`brand-${weight}`}>Marque</label>
-          <select id={`brand-${weight}`} className="brand-picker" value={selected.id} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>
-            {variants.map((product) => <option key={product.id} value={product.id}>{product.brand || product.name.replace(/^Gaz /, '').replace(/ \d+(?:[.,]\d+)? kg$/i, '')}</option>)}
+          <select id={`brand-${weight}`} className="brand-picker" value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>
+          {variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(/ \d+(?:[.,]\d+)? kg$/i, '')}</option>)}
           </select>
-          <strong>{fcfa(selected.price)}</strong><button className="primary-cta" onClick={() => addToCart(selected.id)}>Ajouter au panier</button>
+          <strong>{fcfa(selected.price)}</strong><button className="primary-cta" onClick={() => addToCart(selected.cartKey)}>Ajouter au panier</button>
         </div>
       </article>;
     })}</div>
@@ -125,7 +154,7 @@ export default function Shop({ user, askLogin }) {
   const Cart = () => <>
     <PageHeader title="Mon panier" onBack={() => go('catalogue')}/>
     {!items.length ? <div className="empty-state"><span>🛒</span><h2>Ton panier est vide</h2><p>Choisis une bouteille dans le catalogue pour commencer.</p><button className="primary-cta" onClick={() => go('catalogue')}>Voir le catalogue</button></div> : <>
-      <div className="cart-list">{items.map((item) => { const product = catalog.find((p) => Number(p.id) === item.product_id); if (!product) return null; return <article className="cart-row" key={item.product_id}><Bottle small/><div className="cart-product"><b>{product.name}</b><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(item.product_id, -1)}>−</button><b>{item.quantity}</b><button aria-label="Ajouter un article" onClick={() => qty(item.product_id, 1)}>+</button></div></article>; })}</div>
+      <div className="cart-list">{cartLines.map(({ key, product, quantity: count }) => <article className="cart-row" key={key}><Bottle small/><div className="cart-product"><b>{product.name}</b><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(key, -1)}>−</button><b>{count}</b><button aria-label="Ajouter un article" onClick={() => qty(key, 1)}>+</button></div></article>)}</div>
       <div className="promo-card"><input placeholder="Code promo" value={promo} onChange={(event) => setPromo(event.target.value)}/><button className="navy-button" onClick={() => setMessage(promo ? 'Ce code promo sera vérifié à la connexion.' : 'Entre un code promo.')}>Appliquer</button></div>
       <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>Livraison ({address.commune})</span><b>{fcfa(address.delivery_fee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>
       <button className="primary-cta" onClick={() => go('paiement')}>Passer au paiement</button>
