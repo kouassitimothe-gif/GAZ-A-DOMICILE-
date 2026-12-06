@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
 import { api, fcfa } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 
 const DEMO_PRODUCTS = [
-  ['Pétro Ivoire', 6, 2000], ['Petroci', 6, 2000], ['Corlay', 6, 2000], ['BAAO Energy', 6, 2000], ['SIMAM', 6, 2000],
-  ['Pétro Ivoire', 12, 5200], ['Petroci', 12, 5200], ['Corlay', 12, 5200], ['BAAO Energy', 12, 5200], ['SIMAM', 12, 5200],
+  ['Pétro Ivoire', 6, 2500], ['Petroci', 6, 2500], ['Corlay', 6, 2500], ['BAAO Energy', 6, 2500], ['SIMAM', 6, 2500],
+  ['Pétro Ivoire', 12, 5500], ['Petroci', 12, 5500], ['Corlay', 12, 5500], ['BAAO Energy', 12, 5500], ['SIMAM', 12, 5500],
 ].map(([brand, weight_kg, price], index) => ({
   id: index + 1, brand, weight_kg, name: `Gaz ${brand} ${weight_kg} kg`,
   description: weight_kg === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.',
@@ -195,3 +194,4 @@ export default function Shop({ user, askLogin }) {
   const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/> };
   return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page} onNavigate={go} count={quantity}/></div>;
 }
+

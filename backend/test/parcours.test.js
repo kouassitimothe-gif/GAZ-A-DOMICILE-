@@ -1,4 +1,3 @@
-import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHmac } from 'node:crypto';
@@ -45,7 +44,7 @@ test('préparation : stock, livreur, adresse', async () => {
 
 test('commande en espèces jusqu’à la livraison', async () => {
   const o = await ok(newOrder('especes', 'cle-commande-1'), 201);
-  assert.equal(o.total, 2 * 2000 + 1000);
+  assert.equal(o.total, 2 * 2500 + 1000);
   assert.equal((await ok(newOrder('especes', 'cle-commande-1'), 201)).id, o.id, 'pas de doublon');
   assert.equal((await stockOf(1)).reserved, 2);
   await ok(setStatus(o.id, 'confirmee'));
@@ -89,3 +88,4 @@ test('permissions et tableau de bord', async () => {
   const d = await ok(as('admin', 'get', '/api/admin/dashboard?from=2000-01-01&to=2100-01-01'));
   assert.equal(d.revenue, 5000);
 });
+
