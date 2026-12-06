@@ -10,7 +10,7 @@ const DEMO_PRODUCTS = [
   description: weight_kg === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.',
   price, in_stock: true,
 }));
-const GAS_BRANDS = ['Pétro Ivoire', 'Petroci', 'Corlay', 'BAAO Energy', 'SIMAM'];
+const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
 const PAYMENT_OPTIONS = [
   ['orange_money', 'Orange Money', '#e65a00'], ['mtn_momo', 'MTN MoMo', '#e5b500'],
   ['wave', 'Wave', '#079bc2'], ['moov_money', 'Moov Money', '#1466b4'], ['especes', 'Espèces à la livraison', '#19804b'],
@@ -126,7 +126,7 @@ export default function Shop({ user, askLogin }) {
     <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
     <button className="address-card" onClick={() => go(user ? 'panier' : 'catalogue')}><span className="pin-icon"><Glyph name="pin" size={30}/></span><span><b>{address.commune}, {address.quartier}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
-    <div className="quick-formats">{[6, 12].map((weight) => { const product = catalog.find((item) => Number(item.weight_kg) === weight); return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span>{weight} kg</span></button>; })}</div>
+    <div className="quick-formats">{[6, 12].map((weight) => { const variants = catalog.filter((item) => Number(item.weight_kg) === weight); const product = variants.find((item) => item.brand?.toLowerCase() === 'petroci') || variants[0]; return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span>{weight} kg · Petroci</span></button>; })}</div>
     {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
   </>;
 
@@ -136,9 +136,9 @@ export default function Shop({ user, askLogin }) {
     <div className="catalogue-list">{[6, 12].map((weight) => {
       const variants = catalog.filter((product) => Number(product.weight_kg) === weight);
       if (!variants.length) return null;
-      const selected = variants.find((product) => product.cartKey === selectedBrands[weight]) || variants[0];
+      const selected = variants.find((product) => product.cartKey === selectedBrands[weight]) || variants.find((product) => product.brand?.toLowerCase() === 'petroci') || variants[0];
       return <article className="product-card" key={weight}>
-        <Bottle/><div className="product-info"><h2>Gaz butane {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
+        <Bottle/><div className="product-info"><h2>Gaz {selected.brand || 'butane'} {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
           <label className="brand-picker-label" htmlFor={`brand-${weight}`}>Marque</label>
           <select id={`brand-${weight}`} className="brand-picker" value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>
           {variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(/ \d+(?:[.,]\d+)? kg$/i, '')}</option>)}
