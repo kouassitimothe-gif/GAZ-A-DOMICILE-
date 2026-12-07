@@ -3,22 +3,35 @@ import { api, fcfa } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 import SatelliteTrackingMap from '../components/SatelliteTrackingMap.jsx';
 
-const DEMO_PRODUCTS = [
-  ['Pétro Ivoire', 6, 2500], ['Petroci', 6, 2500], ['Corlay', 6, 2500], ['BAAO Energy', 6, 2500], ['SIMAM', 6, 2500],
-  ['Pétro Ivoire', 12, 5500], ['Petroci', 12, 5500], ['Corlay', 12, 5500], ['BAAO Energy', 12, 5500], ['SIMAM', 12, 5500],
-].map(([brand, weight_kg, price], index) => ({
-  id: index + 1, brand, weight_kg, name: `Gaz ${brand} ${weight_kg} kg`,
-  description: weight_kg === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.',
-  price, in_stock: true,
-}));
-const GAS_BRANDS = ['Petroci', 'Pétro Ivoire', 'Corlay', 'BAAO Energy', 'SIMAM'];
-const GAS_BRAND_LOGOS = {
-  Petroci: 'https://www.petroci.ci/images/logo_petroci_interne-50ans.png',
-  'Pétro Ivoire': 'https://www.leb-ci.com/uploads/images/9948240c77bb18cba9fed13c69e04348.png',
-  Corlay: 'https://www.corlay.ci/wp-content/uploads/2024/06/cropped-cropped-logo@2x.png',
-  'BAAO Energy': 'https://baaoenergy.com/assets/optimized/logo-baao-h.png',
-  SIMAM: 'https://simam.ci/assets/front/images/Logo-C.png',
+const BRAND_PROFILES = [
+  { label: 'Shell Gaz', aliases: ['shell', 'shell gas'], color: '#173d7a', colorName: 'Bleu nuit', logo: 'brand-logos/shell.png', outline: '#102b5b', base: '#0b2858', bottlePhotos: { 6: 'bottle-photos/shell-6kg.webp', 12: 'bottle-photos/shell-12kg.webp' } },
+  { label: 'Pétro Ivoire', aliases: ['petro ivoire'], color: '#7546cf', colorName: 'Bleu violacé', logo: 'brand-logos/petro-ivoire.png', outline: '#5631a4', base: '#442883' },
+  { label: 'Oryx Gaz', aliases: ['oryx'], color: '#41a9ec', colorName: 'Bleu clair', logo: 'brand-logos/oryx.png', outline: '#2082c6', base: '#166da8' },
+  { label: 'Ola Energy', aliases: ['ola', 'oilibya', 'oilybia'], color: '#7d1c2e', colorName: 'Rouge bordeaux', logo: 'brand-logos/ola-energy.png', outline: '#5d1422', base: '#4d101d' },
+  { label: 'Total', aliases: ['total', 'totalenergies'], color: '#f27a21', colorName: 'Orange', logo: 'brand-logos/totalenergies.png', outline: '#c85b14', base: '#ac4a0f', bottlePhotos: { 6: 'bottle-photos/total-6kg.webp', 12: 'bottle-photos/total-12kg.webp' } },
+  { label: 'Corlay', aliases: ['corlay'], color: '#07934e', colorName: 'Vert', logo: 'brand-logos/corlay.png', outline: '#06743d', base: '#075c34', bottlePhotos: { 6: 'bottle-photos/corlay-6kg.webp', 12: 'bottle-photos/corlay-12kg.webp' } },
+  { label: 'Petroci', aliases: ['petroci', 'petro ci'], color: '#9a9da3', colorName: 'Gris (ancienne référence)', logo: 'brand-logos/petroci.png', outline: '#73777e', base: '#62666d' },
+  { label: 'SIMAM Gaz', aliases: ['simam'], color: '#f2c524', colorName: 'Jaune', logo: 'brand-logos/simam.png', outline: '#d19e0b', base: '#ad8108', bottlePhotos: { 6: 'bottle-photos/simam-6kg.webp', 12: 'bottle-photos/simam-12kg.webp' } },
+  { label: 'Saphyr Gaz', aliases: ['saphyr'], color: '#1553b4', colorName: 'Bleu et blanc', logo: 'brand-logos/saphyr-crop.jpg', outline: '#0e3f91', base: '#103675', band: true },
+  { label: 'Kama Gaz', aliases: ['kama'], color: '#f4f3ef', colorName: 'Blanc', logo: 'brand-logos/kama.png', outline: '#afb5be', base: '#838b96' },
+];
+const normalizeBrand = (name = '') => String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const getBrandProfile = (brand = '') => {
+  const name = normalizeBrand(brand);
+  return BRAND_PROFILES.find((profile) => profile.aliases.some((alias) => name.includes(normalizeBrand(alias))))
+    || { label: brand || 'Gaz butane', color: '#1044bb', colorName: 'Couleur standard', outline: '#0c2f7b', base: '#092d78' };
 };
+const getBottlePhoto = (brand = '', weight) => {
+  const photo = getBrandProfile(brand).bottlePhotos?.[Number(weight)];
+  return photo ? `${import.meta.env.BASE_URL}${photo}` : null;
+};
+const GAS_BRANDS = BRAND_PROFILES.map(({ label }) => label);
+const isKnownBrand = (brand = '') => BRAND_PROFILES.some((profile) => profile.aliases.some((alias) => normalizeBrand(brand).includes(normalizeBrand(alias))));
+const DEMO_PRODUCTS = [6, 12].flatMap((weight_kg) => BRAND_PROFILES.map((profile, index) => ({
+  id: `${weight_kg}-${index + 1}`, brand: profile.label, weight_kg, name: `Gaz ${profile.label} ${weight_kg} kg`,
+  description: weight_kg === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.',
+  price: weight_kg === 6 ? 2500 : 5500, in_stock: true,
+})));
 const SUPPORT_PHONE = (import.meta.env.VITE_SUPPORT_PHONE || '').replace(/\D/g, '');
 const TEST_DELIVERY_ORIGIN = {
   name: 'Abatta, Carrefour Cyber',
@@ -32,7 +45,7 @@ const PAYMENT_OPTIONS = [
   { id: 'moov_money', name: 'Moov Money', logo: 'moov-money.png' },
   { id: 'especes', name: 'Espèces à la livraison', logo: 'especes-livraison.png' },
 ];
-const DEMO_ORDER = { id: 1042, status: 'en_livraison', client: 'Awa K.', driver: 'Yao K.', code: '4827' };
+const DEMO_ORDER = { id: 1042, status: 'en_livraison', client: 'Awa K.', driver: 'Yao K.', code: '4827', items: [{ id: 1, brand: 'Shell Gaz', name: 'Gaz Shell Gaz 6 kg', weight_kg: 6, quantity: 1, unit_price: 2500 }, { id: 2, brand: 'Oryx Gaz', name: 'Gaz Oryx Gaz 12 kg', weight_kg: 12, quantity: 1, unit_price: 5500 }] };
 
 function deliveryFeeForDistance(distanceKm) {
   return 500 + Math.max(0, Math.ceil(distanceKm - 1)) * 100;
@@ -53,13 +66,22 @@ function Glyph({ name, size = 26 }) {
   return <svg {...common}>{paths[name]}</svg>;
 }
 
-function Bottle({ small = false }) {
-  return <svg className={`bottle-icon${small ? ' small' : ''}`} viewBox="0 0 110 180" role="img" aria-label="Bouteille de gaz">
-    <rect x="28" y="7" width="54" height="34" rx="10" fill="#1044bb"/><rect x="37" y="16" width="36" height="17" rx="3" fill="white"/><rect x="46" y="23" width="18" height="14" fill="#c69120"/>
-    <path d="M24 46c0-11 8-18 19-18h24c11 0 19 7 19 18v9c9 8 14 18 14 31v46c0 20-13 34-32 34H42c-19 0-32-14-32-34V86c0-13 5-23 14-31Z" fill="#1044bb"/>
-    <path d="M55 70c4 16-12 22-12 35 0 9 6 16 16 16 11 0 19-8 19-19 0-8-4-15-11-22 0 8-3 12-7 15 0-11-2-19-5-25Z" fill="white"/>
-    <rect x="23" y="163" width="64" height="12" rx="5" fill="#092d78"/>
+function Bottle({ small = false, brand = '', weight }) {
+  const profile = getBrandProfile(brand);
+  const photo = getBottlePhoto(brand, weight);
+  if (photo) return <span className={`bottle-photo${small ? ' small' : ''}`}><img src={photo} alt={`Visuel produit ${profile.label} ${weight} kg`} loading="lazy" /></span>;
+  return <svg className={`bottle-icon${small ? ' small' : ''}`} viewBox="0 0 110 180" role="img" aria-label={`Bouteille de gaz ${profile.label}, couleur ${profile.colorName}`}>
+    <rect x="28" y="7" width="54" height="34" rx="10" fill={profile.base}/><rect x="37" y="16" width="36" height="17" rx="3" fill="white"/><rect x="46" y="23" width="18" height="14" fill="#c69120"/>
+    <path d="M24 46c0-11 8-18 19-18h24c11 0 19 7 19 18v9c9 8 14 18 14 31v46c0 20-13 34-32 34H42c-19 0-32-14-32-34V86c0-13 5-23 14-31Z" fill={profile.color} stroke={profile.outline} strokeWidth="2"/>
+    {profile.band && <rect x="17" y="101" width="76" height="20" rx="3" fill="#fff" stroke="#dce3ee" strokeWidth="1"/>}
+    <path d="M55 70c4 16-12 22-12 35 0 9 6 16 16 16 11 0 19-8 19-19 0-8-4-15-11-22 0 8-3 12-7 15 0-11-2-19-5-25Z" fill={profile.band ? '#1d4d93' : 'white'}/>
+    <rect x="23" y="163" width="64" height="12" rx="5" fill={profile.base}/>
   </svg>;
+}
+
+function BrandLogo({ brand }) {
+  const profile = getBrandProfile(brand);
+  return <span className="brand-logo-box"><img src={`${import.meta.env.BASE_URL}${profile.logo}`} alt={`${profile.label} logo`} loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; if (event.currentTarget.nextSibling) event.currentTarget.nextSibling.hidden = false; }}/><span className="brand-wordmark" hidden>{profile.label}</span></span>;
 }
 
 function PageHeader({ title, onBack }) {
@@ -107,19 +129,16 @@ export default function Shop({ user, askLogin }) {
     for (const weight of [6, 12]) {
       const variants = rows.filter((product) => Number(product.weight_kg) === weight);
       if (!variants.length) continue;
-      const branded = variants.filter((product) => product.brand);
+      const branded = variants.filter((product) => isKnownBrand(product.brand));
       if (branded.length) {
         normalized.push(...branded.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) })));
       } else {
-        const base = variants[0];
-        normalized.push(...GAS_BRANDS.map((brand) => ({
-          ...base, id: `${base.id}-${brand.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-          product_id: Number(base.id), cartKey: `${base.id}-${brand}`, brand,
-          name: `Gaz ${brand} ${weight} kg`, weight_kg: weight,
+        normalized.push(...variants.filter((product) => !product.brand).map((product) => ({
+          ...product, product_id: Number(product.id), cartKey: String(product.id), brand: '',
         })));
       }
     }
-    return normalized.length ? normalized : DEMO_PRODUCTS.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) }));
+    return normalized;
   })();
   const demoMode = !Array.isArray(products.data) || Boolean(products.error);
   const realAddress = addresses.data?.[0];
@@ -203,19 +222,28 @@ export default function Shop({ user, askLogin }) {
     {demoMode && <p className="offline-notice">Commande en ligne momentanément indisponible : appelez-nous ou écrivez-nous sur WhatsApp.</p>}
     <button className="address-card" onClick={() => user ? go('panier') : askLogin()}><span className="pin-icon"><Glyph name="pin" size={24}/></span><span><b>{realAddress ? `${address.commune}, ${address.quartier}` : 'Ajouter mon adresse'}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
-    <div className="quick-formats">{[6, 12].map((weight) => { const variants = catalog.filter((item) => Number(item.weight_kg) === weight); const product = variants.find((item) => item.brand?.toLowerCase() === 'petroci') || variants[0]; return product && <button className="format-tile" key={weight} onClick={() => { addToCart(product.cartKey); go('panier'); }}><Bottle small/><span><b>{weight} kg</b><strong>{fcfa(product.price)}</strong></span></button>; })}</div>
+    <section className="home-catalog-section"><div className="home-section-heading"><div><span>CHOISISSEZ VOTRE FORMAT</span><h2>Nos bouteilles de gaz</h2></div><small>Prix affichés en FCFA</small></div><div className="home-product-grid">{[6, 12].map((weight) => {
+      const variants = catalog.filter((item) => Number(item.weight_kg) === weight);
+      if (!variants.length) return null;
+      const selected = variants.find((item) => item.cartKey === selectedBrands[weight]) || variants.find((item) => getBrandProfile(item.brand).label === 'Shell Gaz') || variants[0];
+      return <article className="home-product-card" key={weight}>
+        <div className="home-product-head"><span className="home-bottle-wrap"><Bottle small brand={selected.brand} weight={weight} /></span><div><span className="home-product-overline">FORMAT {weight} KG</span><h3>Gaz {selected.brand || 'butane'} {weight} kg</h3><p>{getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · couleur indicative`} · {weight === 6 ? 'petit format' : 'format familial'}</p></div></div>
+        <label className="home-brand-select">Marque<select value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>{variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(new RegExp(`\\s+${weight} kg$`, 'i'), '')}</option>)}</select></label>
+        <div className="home-product-bottom"><div><small>{selected.in_stock === false ? 'Indisponible' : (getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · indicatif`)}</small><strong>{fcfa(selected.price)}</strong></div><button disabled={selected.in_stock === false} onClick={() => { addToCart(selected.cartKey); go('panier'); }}>{selected.in_stock === false ? 'Rupture' : 'Choisir'} <span>→</span></button></div>
+      </article>;
+    })}</div></section>
     <div className="home-contact-actions"><button className="call-button" onClick={() => contactSupport('phone')}>Appeler</button><button className="whatsapp-button" onClick={() => contactSupport('whatsapp')}>WhatsApp</button></div>
     <button className="install-app-button" onClick={installApp}>Installer GAZ À DOMICILE sur mon téléphone</button>
     {installHelp && <p className="install-help" role="status">{installHelp}</p>}
     {message && <p className="contact-message" role="status">{message}</p>}
-    <section className="home-brand-section"><h2>Nos marques</h2><div className="brand-chips">{GAS_BRANDS.map((brand) => <button key={brand} type="button" aria-label={`Choisir ${brand}`} title={brand} onClick={() => {
+    <section className="home-brand-section"><div className="home-section-heading"><div><span>LES GRANDES MARQUES</span><h2>Choisissez votre marque</h2></div><small>{GAS_BRANDS.length} marques</small></div><div className="brand-chips">{GAS_BRANDS.map((brand) => <button key={brand} type="button" aria-label={`Choisir ${brand}`} title={`Voir les bouteilles ${brand}`} onClick={() => {
       const selection = {};
       for (const weight of [6, 12]) {
-        const product = catalog.find((item) => Number(item.weight_kg) === weight && item.brand?.toLowerCase() === brand.toLowerCase());
+        const product = catalog.find((item) => Number(item.weight_kg) === weight && getBrandProfile(item.brand).label === brand);
         if (product) selection[weight] = product.cartKey;
       }
       setSelectedBrands((current) => ({ ...current, ...selection })); go('catalogue');
-    }}><img src={GAS_BRAND_LOGOS[brand]} alt={brand} loading="lazy" /></button>)}</div></section>
+    }}><BrandLogo brand={brand}/><b>{brand}</b><small>{getBrandProfile(brand).colorName}</small></button>)}</div><p className="brand-color-disclaimer">Couleurs indicatives : elles peuvent varier selon le modèle et la période. Vérifiez la marque et l’étiquette de la bouteille.</p></section>
     <section className="how-it-works"><h2>Comment ça marche</h2><ol><li>Choisissez votre bouteille et la marque.</li><li>Indiquez votre adresse de livraison.</li><li>Recevez votre gaz et donnez votre code au livreur.</li></ol></section>
     <aside className="safety-card home-safety"><b>Sécurité</b><span>Gardez la bouteille debout, dans un endroit aéré, loin de toute flamme. En cas d’odeur de gaz, n’allumez rien, aérez et éloignez-vous.</span></aside>
     {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
@@ -227,9 +255,10 @@ export default function Shop({ user, askLogin }) {
     <div className="catalogue-list">{[6, 12].map((weight) => {
       const variants = catalog.filter((product) => Number(product.weight_kg) === weight);
       if (!variants.length) return null;
-      const selected = variants.find((product) => product.cartKey === selectedBrands[weight]) || variants.find((product) => product.brand?.toLowerCase() === 'petroci') || variants[0];
+      const selected = variants.find((product) => product.cartKey === selectedBrands[weight]) || variants.find((product) => getBrandProfile(product.brand).label === 'Shell Gaz') || variants[0];
       return <article className="product-card" key={weight}>
-        <Bottle/><div className="product-info"><h2>Gaz {selected.brand || 'butane'} {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
+        <Bottle brand={selected.brand} weight={weight}/><div className="product-info"><h2>Gaz {selected.brand || 'butane'} {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
+          <p className="catalog-color-note">{getBottlePhoto(selected.brand, weight) ? 'Visuel produit publié par la marque.' : <><i style={{ backgroundColor: getBrandProfile(selected.brand).color }} /> Couleur indicative : {getBrandProfile(selected.brand).colorName}</>}</p>
           <label className="brand-picker-label" htmlFor={`brand-${weight}`}>Marque</label>
           <select id={`brand-${weight}`} className="brand-picker" value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>
           {variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(/ \d+(?:[.,]\d+)? kg$/i, '')}</option>)}
@@ -255,7 +284,7 @@ export default function Shop({ user, askLogin }) {
   const Cart = () => <>
     <PageHeader title="Mon panier" onBack={() => go('catalogue')}/>
     {!items.length ? <div className="empty-state"><span>🛒</span><h2>Ton panier est vide</h2><p>Choisis une bouteille dans le catalogue pour commencer.</p><button className="primary-cta" onClick={() => go('catalogue')}>Voir le catalogue</button></div> : <>
-      <div className="cart-list">{cartLines.map(({ key, product, quantity: count }) => <article className="cart-row" key={key}><Bottle small/><div className="cart-product"><b>{product.name}</b><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(key, -1)}>−</button><b>{count}</b><button aria-label="Ajouter un article" onClick={() => qty(key, 1)}>+</button></div></article>)}</div>
+      <div className="cart-list">{cartLines.map(({ key, product, quantity: count }) => <article className="cart-row" key={key}><Bottle small brand={product.brand} weight={product.weight_kg}/><div className="cart-product"><b>{product.name}</b><small className="cart-color-note">{getBottlePhoto(product.brand, product.weight_kg) ? 'Visuel produit de la marque' : `Couleur indicative : ${getBrandProfile(product.brand).colorName}`}</small><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(key, -1)}>−</button><b>{count}</b><button aria-label="Ajouter un article" onClick={() => qty(key, 1)}>+</button></div></article>)}</div>
       <div className="promo-card"><input placeholder="Code promo" value={promo} onChange={(event) => setPromo(event.target.value)}/><button className="navy-button" onClick={() => setMessage(promo ? 'Ce code promo sera vérifié à la connexion.' : 'Entre un code promo.')}>Appliquer</button></div>
       <DeliveryEstimate/>
       <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>{deliveryQuote ? `Livraison (${deliveryQuote.distance_km} km)` : 'Livraison (minimum)'}</span><b>{fcfa(deliveryFee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>
@@ -279,12 +308,14 @@ export default function Shop({ user, askLogin }) {
 
   const Tracking = () => {
     const activeOrder = orders.data?.[0];
+    const orderedItems = activeOrder?.items || (demoMode ? DEMO_ORDER.items : []);
     return <>
       <PageHeader title={`Suivi · Commande n°${activeOrder?.id || DEMO_ORDER.id}`} onBack={() => go('home')}/>
       <SatelliteTrackingMap />
       <div className="timeline-card">{[['Commande confirmée','14:05',true],['Bouteilles préparées','14:12',true],['Livreur en route','Arrivée estimée : 15 min',true],['Livrée','En attente',false]].map(([title, sub, done]) => <div className={`timeline-step${done ? ' done' : ''}`} key={title}><span>{done ? '✓' : ''}</span><div><b>{title}</b><small>{sub}</small></div></div>)}</div>
       <div className="driver-card"><div><b>{activeOrder?.driver_name || DEMO_ORDER.driver}</b><small>Votre livreur</small></div><a href="tel:+225000000000" aria-label="Appeler le livreur">☎</a></div>
       <div className="receipt-code"><span>Code de réception</span><strong>{activeOrder?.delivery_code || DEMO_ORDER.code}</strong></div>
+      {orderedItems.length > 0 && <section className="tracking-products"><h2>Bouteilles de la commande</h2>{orderedItems.map((item, index) => <div className="tracking-product-row" key={`${item.product_id || item.id || item.name}-${index}`}><Bottle small brand={item.brand} weight={item.weight_kg}/><div><b>{item.name || `Gaz ${item.brand} ${item.weight_kg} kg`}</b><small>{item.quantity} × {item.weight_kg} kg · {getBottlePhoto(item.brand, item.weight_kg) ? 'visuel produit de la marque' : `${getBrandProfile(item.brand).colorName}, couleur indicative`}</small></div><strong>{fcfa(Number(item.unit_price || 0) * Number(item.quantity || 1))}</strong></div>)}</section>}
       {demoMode && <p className="demo-caption">Suivi de démonstration · Ces informations ne correspondent pas à une commande réelle.</p>}
     </>;
   };

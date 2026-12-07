@@ -5,18 +5,34 @@ import Auth from './pages/Auth.jsx';
 import Shop from './pages/Shop.jsx';
 import Admin from './pages/Admin.jsx';
 import Driver from './pages/Driver.jsx';
+import DepotManager from './pages/DepotManager.jsx';
+import RolePreview from './pages/RolePreview.jsx';
+import RoleChooser from './pages/RoleChooser.jsx';
 import './styles.css';
 
 function App() {
   const [user, setUser] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
-  useEffect(() => { if (getToken()) api('/auth/me').then(setUser).catch(() => setToken(null)); }, []);
+  const [authSpace, setAuthSpace] = useState(null);
+  const params = new URLSearchParams(window.location.search);
+  const rolePreview = params.get('apercu') === 'espaces';
+  useEffect(() => { if (!rolePreview && getToken()) api('/auth/me').then(setUser).catch(() => setToken(null)); }, [rolePreview]);
   const staff = user && !['client', 'livreur'].includes(user.role);
+  if (rolePreview) return <RolePreview />;
+  const askLogin = () => { setAuthSpace(null); setShowAuth(true); };
+  const closeAuth = () => { setShowAuth(false); setAuthSpace(null); };
   return (
-    !user && showAuth ? <div className="auth-page"><button className="auth-back" onClick={() => setShowAuth(false)}>‹ Retour au catalogue</button><img src={`${import.meta.env.BASE_URL}logo-gaz-a-domicile.jpg`} alt="GAZ À DOMICILE"/><Auth onLogin={(u) => { setUser(u); setShowAuth(false); }} /></div>
-      : staff ? <Admin role={user.role} />
+    !user && showAuth ? <div className="auth-page auth-flow"><button className="auth-back" onClick={closeAuth}>‹ Retour à l’accueil</button>
+      {!authSpace ? <RoleChooser onSelect={setAuthSpace} onBack={closeAuth} /> : <>
+        <img src={`${import.meta.env.BASE_URL}logo-gaz-a-domicile.jpg`} alt="GAZ À DOMICILE"/>
+        <button className="auth-change-space" onClick={() => setAuthSpace(null)}>‹ Changer d’espace</button>
+        <Auth expectedRole={authSpace} onLogin={(u) => { setUser(u); closeAuth(); }} />
+      </>}
+    </div>
+      : user?.role === 'resp_stocks' ? <DepotManager user={user} />
       : user?.role === 'livreur' ? <Driver user={user} />
-      : <Shop user={user} askLogin={() => setShowAuth(true)} />
+      : staff ? <Admin role={user.role} />
+      : <Shop user={user} askLogin={askLogin} />
   );
 }
 createRoot(document.getElementById('root')).render(<App />);

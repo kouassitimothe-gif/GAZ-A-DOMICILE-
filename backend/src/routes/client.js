@@ -81,7 +81,15 @@ export default function clientRoutes({ db, authenticate, notifier }) {
     res.status(201).json(order);
   }));
   mine.get('/orders', route(async (req, res) => {
-    res.json((await db.query('SELECT * FROM orders WHERE client_id=$1 ORDER BY id DESC', [req.user.id])).rows);
+    const { rows } = await db.query(
+      `SELECT o.*,
+              COALESCE((SELECT json_agg(json_build_object(
+                'product_id', p.id, 'name', p.name, 'brand', p.brand, 'weight_kg', p.weight_kg,
+                'quantity', oi.quantity, 'unit_price', oi.unit_price
+              ) ORDER BY p.weight_kg, p.brand)
+              FROM order_items oi JOIN products p ON p.id=oi.product_id WHERE oi.order_id=o.id), '[]'::json) AS items
+       FROM orders o WHERE o.client_id=$1 ORDER BY o.id DESC`, [req.user.id]);
+    res.json(rows);
   }));
   mine.post('/orders/:id/cancel', route(async (req, res) => {
     res.json(await changeStatus(db, Number(req.params.id) || 0, 'annulee', req.user.id, {

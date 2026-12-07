@@ -25,7 +25,7 @@ Prérequis : Node.js 22 ou plus, et Docker (ou un PostgreSQL installé).
     npm install
     npm run dev              # http://localhost:5173
 
-Connectez-vous avec ADMIN_PHONE / ADMIN_PASSWORD pour l'administration.
+Connectez-vous avec ADMIN_PHONE / ADMIN_PASSWORD pour l'administration. À la connexion, l'utilisateur choisit son espace : client, livreur ou gérant de dépôt. Ce choix ne change pas ses droits : le compte client peut s'inscrire, tandis que les comptes livreur et `resp_stocks` doivent être créés par l'administration. Après connexion, chaque rôle est dirigé vers son interface. Pour prévisualiser les trois espaces dans le navigateur de développement, ouvrez `http://localhost:5173/?apercu=espaces`.
 
 ### Paiement Wave
 Le parcours de paiement Wave est intégré côté serveur et reste désactivé tant que les variables `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET` et `PUBLIC_WEB_URL` ne sont pas renseignées dans `backend/.env`. `PUBLIC_WEB_URL` doit être l'adresse HTTPS publique du site. Configurez aussi l'URL webhook publique `https://votre-domaine/api/payments/webhook` dans le portail Wave Business avec la signature HMAC activée. Le site et l'application mobile ouvrent la page de paiement Wave dans le navigateur. La clé API et le secret webhook doivent rester côté serveur.
@@ -38,6 +38,9 @@ Orange Money reste désactivé jusqu'à l'activation du compte marchand et la re
     npx expo start           # scanner le QR code avec Expo Go
 
 Si Expo Go refuse la version du projet, mettez Expo Go à jour.
+
+## Catalogue des marques de gaz
+Le catalogue comprend Shell Gaz, Pétro Ivoire, Oryx Gaz, Ola Energy, Total, Corlay, Petroci, SIMAM Gaz, Saphyr Gaz et Kama Gaz, en 6 kg et 12 kg. Le tarif initial est de 2 500 FCFA en 6 kg et 5 500 FCFA en 12 kg. Des visuels de bouteilles publiés par Shell, TotalEnergies, Corlay et SIMAM s’affichent selon la marque et le format ; pour les autres marques, la bouteille reste illustrative et sa couleur est indicative. Les sources et détails sont dans `web/public/bottle-photos/SOURCES.md`. Après mise à jour, lancez `cd backend && npm run db:init` une fois pour ajouter les références au catalogue ; les stocks débutent à zéro et se remplissent depuis l’espace dépôt.
 
 ## Premier essai
 1. Administration > Stocks : entrer des bouteilles (Extérieur → Pleines).

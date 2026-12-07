@@ -21,7 +21,7 @@ export default function Admin({ role }) {
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar"><div className="admin-brand">GAZ <span>À DOMICILE</span></div><nav>{tabs.map(([name], i) => <button key={name} className={i === tab ? 'selected' : ''} onClick={() => setTab(i)}>{name}</button>)}</nav></aside>
-      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1><span className="demo-badge">Données d’exemple</span></div><Page /></main>
+      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1></div><Page /></main>
     </div>
   );
 }
@@ -41,41 +41,85 @@ function Dashboard() {
   const today = new Date().toISOString().slice(0, 10);
   const [p, setP] = useState({ from: today, to: today });
   const { data: d, error } = useData(`/admin/dashboard?from=${p.from}&to=${p.to}`);
-  if (!d) return <DemoDashboard error={error} />;
-  return (
-    <>
-      <div className="grid">
-        <label>Du<input type="date" value={p.from} onChange={(e) => e.target.value && setP({ ...p, from: e.target.value })} /></label>
-        <label>Au<input type="date" value={p.to} onChange={(e) => e.target.value && setP({ ...p, to: e.target.value })} /></label>
+  const setPeriod = (days) => {
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(start.getDate() - (days - 1));
+    setP({ from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) });
+  };
+
+  if (!d && !error) return <div className="dashboard-loading"><span className="loading-dot" /> Chargement des indicateurs…</div>;
+  if (!d) return <DemoDashboard error={error} period={p} setPeriod={setPeriod} setRange={setP} />;
+
+  const totalOrders = d.statuses.reduce((sum, row) => sum + Number(row.n || 0), 0);
+  const paymentTotal = d.payments.reduce((sum, row) => sum + Number(row.n || 0), 0);
+  const activeOrders = d.statuses.filter((row) => !['livree', 'annulee'].includes(row.status)).reduce((sum, row) => sum + Number(row.n || 0), 0);
+  const lowStock = d.stock.filter((item) => Number(item.full_available) <= Number(item.low_threshold)).length;
+  const paymentRows = d.payments.map((row) => ({
+    label: PAYMENTS[row.payment_method] || row.payment_method,
+    count: Number(row.n || 0),
+    percent: paymentTotal ? Math.round((Number(row.n || 0) / paymentTotal) * 100) : 0,
+  }));
+  const kpis = [
+    { label: 'Chiffre d’affaires livré', value: fcfa(d.revenue), icon: '↗', detail: 'Commandes livrées sur la période', tone: 'blue' },
+    { label: 'Commandes reçues', value: totalOrders, icon: '▤', detail: `${activeOrders} encore en cours`, tone: 'red' },
+    { label: 'Clients inscrits', value: Number(d.clients).toLocaleString('fr-FR'), icon: '◎', detail: 'Comptes clients vérifiés', tone: 'violet' },
+    { label: 'Livreurs disponibles', value: d.available_drivers, icon: '⌁', detail: 'Prêts à recevoir une mission', tone: 'green' },
+  ];
+
+  return <div className="admin-dashboard">
+    <div className="dashboard-toolbar">
+      <div><p className="dashboard-eyebrow">APERÇU DE L’ACTIVITÉ</p><h2>Bonjour, voici votre activité</h2><p className="dashboard-subtitle">Suivez les commandes, les paiements et les stocks en un coup d’œil.</p></div>
+      <div className="dashboard-periods" aria-label="Période des indicateurs">
+        <button onClick={() => setPeriod(1)}>Aujourd’hui</button><button onClick={() => setPeriod(7)}>7 jours</button><button onClick={() => setPeriod(30)}>30 jours</button>
       </div>
-      {error && <p className="error">{error}</p>}
-      {d && <>
-        <div className="grid">
-          {[['Chiffre d’affaires (livrées)', fcfa(d.revenue)], ['Commandes', d.statuses.reduce((s, x) => s + x.n, 0)], ['Clients', d.clients], ['Livreurs disponibles', d.available_drivers]]
-            .map(([l, v]) => <div className="card" key={l}>{l}<div className="big">{v}</div></div>)}
-        </div>
-        <div className="grid">
-          <div className="card"><h3>Statuts</h3>{d.statuses.map((x) => <p key={x.status}>{STATUS[x.status]} : {x.n}</p>)}</div>
-          <div className="card"><h3>Paiements</h3>{d.payments.map((x) => <p key={x.payment_method}>{PAYMENTS[x.payment_method]} : {x.n}</p>)}</div>
-        </div>
-        <Table head={['Produit', 'Pleines', 'Réservées', 'En livraison', 'Vides', 'Alerte']}>
-          {d.stock.map((s) => <tr key={s.product_id}><td>{s.name}</td><td>{s.full_available}</td><td>{s.reserved}</td><td>{s.in_delivery}</td><td>{s.empty_returned}</td>
-            <td className="error">{s.full_available <= s.low_threshold ? 'Stock faible' : ''}</td></tr>)}
-        </Table>
-      </>}
-    </>
-  );
+    </div>
+    <div className="dashboard-date-filter">
+      <span>Période personnalisée</span>
+      <label>Du<input aria-label="Date de début" type="date" value={p.from} max={p.to} onChange={(e) => e.target.value && setP({ ...p, from: e.target.value })} /></label>
+      <span className="date-separator">—</span>
+      <label>Au<input aria-label="Date de fin" type="date" value={p.to} min={p.from} onChange={(e) => e.target.value && setP({ ...p, to: e.target.value })} /></label>
+      <span className="live-data"><i /> Données actualisées</span>
+    </div>
+    {error && <p className="dashboard-warning">Impossible d’actualiser : {error}</p>}
+    <div className="admin-kpis">{kpis.map((item) => <article className="admin-card kpi-card" key={item.label}>
+      <div className={`kpi-icon ${item.tone}`} aria-hidden="true">{item.icon}</div><span>{item.label}</span><strong>{item.value}</strong><small>{item.detail}</small>
+    </article>)}</div>
+    <div className="admin-panels dashboard-panels">
+      <section className="admin-card dashboard-panel"><div className="panel-heading"><div><h2>Suivi des commandes</h2><p>Répartition des commandes selon leur statut</p></div><span className="panel-total">{totalOrders} au total</span></div>
+        {d.statuses.length ? <div className="status-list">{d.statuses.map((row) => {
+          const count = Number(row.n || 0);
+          const pct = totalOrders ? Math.max(4, Math.round(count / totalOrders * 100)) : 0;
+          return <div className="status-item" key={row.status}><div className="status-item-label"><span>{STATUS[row.status] || row.status}</span><b>{count}</b></div><div className="status-track"><i style={{ width: `${pct}%` }} /></div></div>;
+        })}</div> : <p className="dashboard-empty">Aucune commande sur cette période.</p>}
+      </section>
+      <section className="admin-card dashboard-panel payment-chart"><div className="panel-heading"><div><h2>Moyens de paiement</h2><p>Commandes non annulées</p></div></div>
+        {paymentRows.length ? paymentRows.map((row, index) => <div className="bar-row" key={row.label}><span>{row.label}</span><i><b className={`payment-color-${index % 5}`} style={{ width: `${row.percent}%` }} /></i><strong>{row.percent}%</strong></div>) : <p className="dashboard-empty">Aucun paiement enregistré.</p>}
+      </section>
+    </div>
+    <section className="admin-card stock-panel dashboard-stock"><div className="panel-heading"><div><h2>État des stocks</h2><p>Disponibilité des bouteilles par produit</p></div><span className={`stock-summary ${lowStock ? 'warning' : ''}`}>{lowStock ? `${lowStock} alerte${lowStock > 1 ? 's' : ''}` : 'Tout est normal'}</span></div>
+      {d.stock.length ? <div className="table-wrap"><table><thead><tr><th>Produit</th><th>Pleines disponibles</th><th>Réservées</th><th>En livraison</th><th>Bouteilles vides</th><th>État</th></tr></thead><tbody>{d.stock.map((item) => {
+        const isLow = Number(item.full_available) <= Number(item.low_threshold);
+        return <tr key={item.product_id}><td><b>{item.name}</b></td><td>{item.full_available}</td><td>{item.reserved}</td><td>{item.in_delivery}</td><td>{item.empty_returned}</td><td><span className={`status-pill ${isLow ? 'danger' : 'success'}`}>{isLow ? 'Stock faible' : 'Disponible'}</span></td></tr>;
+      })}</tbody></table></div> : <p className="dashboard-empty">Aucun produit en stock.</p>}
+    </section>
+  </div>;
 }
 
-function DemoDashboard({ error }) {
+function DemoDashboard({ error, period, setPeriod, setRange }) {
   const payments = [['Espèces', 38], ['Wave', 27], ['Orange Money', 21], ['MTN MoMo', 9], ['Moov Money', 5]];
   const orders = [['1042', 'Awa K.', 'Cocody', '8 200', 'En livraison'], ['1041', 'Koffi B.', 'Yopougon', '3 000', 'Livrée'], ['1040', 'Mariam T.', 'Marcory', '6 200', 'À affecter'], ['1039', 'Serge A.', 'Abobo', '3 000', 'Livrée']];
   return <div className="admin-dashboard">
-    {error && <p className="demo-caption">L’API n’est pas reliée : les chiffres ci-dessous sont des exemples.</p>}
-    <div className="admin-kpis">{[['Chiffre d’affaires livré','186 400 FCFA'],['Commandes du jour','34'],['Clients inscrits','212'],['Livreurs disponibles','5']].map(([label,value])=><article className="admin-card" key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
-    <div className="admin-panels"><section className="admin-card"><h2>Commandes récentes (FCFA)</h2><div className="table-wrap"><table><thead><tr><th>N°</th><th>Client</th><th>Commune</th><th>Total</th><th>Statut</th></tr></thead><tbody>{orders.map((o)=><tr key={o[0]}><td>{o[0]}</td><td>{o[1]}</td><td>{o[2]}</td><td>{o[3]}</td><td><span className={`status-pill ${o[4]==='Livrée'?'success':''}`}>{o[4]}</span></td></tr>)}</tbody></table></div></section>
-      <section className="admin-card payment-chart"><h2>Répartition des paiements</h2>{payments.map(([name,value])=><div className="bar-row" key={name}><span>{name}</span><i><b style={{width:`${value}%`}}/></i><strong>{value}%</strong></div>)}</section></div>
-    <section className="admin-card stock-panel"><h2>Stock des bouteilles</h2><div className="table-wrap"><table><thead><tr><th>Format</th><th>Pleines</th><th>Réservées</th><th>Vides</th><th>Alerte</th></tr></thead><tbody><tr><td>6 kg</td><td>48</td><td>7</td><td>22</td><td>—</td></tr><tr><td>12 kg</td><td>8</td><td>3</td><td>15</td><td><span className="status-pill danger">Stock faible</span></td></tr></tbody></table></div></section>
+    <div className="demo-alert"><b>Mode démonstration</b><span>Les chiffres affichés sont fictifs. Connectez l’API pour voir les données réelles.{error ? ` (${error})` : ''}</span></div>
+    <div className="dashboard-toolbar">
+      <div><p className="dashboard-eyebrow">APERÇU DE L’ACTIVITÉ</p><h2>Bonjour, voici votre activité</h2><p className="dashboard-subtitle">Suivez les commandes, les paiements et les stocks en un coup d’œil.</p></div>
+      <div className="dashboard-periods"><button onClick={() => setPeriod(1)}>Aujourd’hui</button><button onClick={() => setPeriod(7)}>7 jours</button><button onClick={() => setPeriod(30)}>30 jours</button></div>
+    </div>
+    <div className="dashboard-date-filter"><span>Période personnalisée</span><label>Du<input type="date" value={period.from} max={period.to} onChange={(e) => e.target.value && setRange({ ...period, from: e.target.value })} /></label><span className="date-separator">—</span><label>Au<input type="date" value={period.to} min={period.from} onChange={(e) => e.target.value && setRange({ ...period, to: e.target.value })} /></label></div>
+    <div className="admin-kpis">{[['↗','Chiffre d’affaires livré','186 400 FCFA','Sur la période','blue'],['▤','Commandes du jour','34','12 encore en cours','red'],['◎','Clients inscrits','212','Comptes clients vérifiés','violet'],['⌁','Livreurs disponibles','5','Prêts à recevoir une mission','green']].map(([icon,label,value,detail,tone])=><article className="admin-card kpi-card" key={label}><div className={`kpi-icon ${tone}`}>{icon}</div><span>{label}</span><strong>{value}</strong><small>{detail}</small></article>)}</div>
+    <div className="admin-panels dashboard-panels"><section className="admin-card dashboard-panel"><div className="panel-heading"><div><h2>Commandes récentes</h2><p>Exemples de commandes</p></div><span className="panel-total">34 au total</span></div><div className="table-wrap"><table><thead><tr><th>N°</th><th>Client</th><th>Commune</th><th>Total</th><th>Statut</th></tr></thead><tbody>{orders.map((o)=><tr key={o[0]}><td>#{o[0]}</td><td>{o[1]}</td><td>{o[2]}</td><td>{o[3]} FCFA</td><td><span className={`status-pill ${o[4]==='Livrée'?'success':''}`}>{o[4]}</span></td></tr>)}</tbody></table></div></section>
+      <section className="admin-card dashboard-panel payment-chart"><div className="panel-heading"><div><h2>Moyens de paiement</h2><p>Répartition indicative</p></div></div>{payments.map(([name,value], index)=><div className="bar-row" key={name}><span>{name}</span><i><b className={`payment-color-${index}`} style={{width:`${value}%`}}/></i><strong>{value}%</strong></div>)}</section></div>
+    <section className="admin-card stock-panel dashboard-stock"><div className="panel-heading"><div><h2>État des stocks</h2><p>Exemple de disponibilité par produit</p></div><span className="stock-summary warning">1 alerte</span></div><div className="table-wrap"><table><thead><tr><th>Produit</th><th>Pleines disponibles</th><th>Réservées</th><th>En livraison</th><th>Bouteilles vides</th><th>État</th></tr></thead><tbody><tr><td><b>Bouteille 6 kg</b></td><td>48</td><td>7</td><td>2</td><td>22</td><td><span className="status-pill success">Disponible</span></td></tr><tr><td><b>Bouteille 12 kg</b></td><td>8</td><td>3</td><td>1</td><td>15</td><td><span className="status-pill danger">Stock faible</span></td></tr></tbody></table></div></section>
   </div>;
 }
 

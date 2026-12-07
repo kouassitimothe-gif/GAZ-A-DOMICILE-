@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
@@ -9,8 +10,13 @@ import { createApp } from '../src/app.js';
 let api, db, lastSms;
 const secret = 's'.repeat(40), webhookSecret = 'w'.repeat(40);
 const tokens = {};
+const originalFetch = globalThis.fetch;
 
+after(() => { globalThis.fetch = originalFetch; });
 before(async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 5500 }] }), {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  });
   const pg = new PGlite();
   for (const f of ['schema.sql', 'seed.sql']) await pg.exec(await readFile(new URL(`../db/${f}`, import.meta.url), 'utf8'));
   db = { query: (s, p) => pg.query(s, p), tx: (fn) => pg.transaction(fn) };
@@ -27,6 +33,15 @@ const newOrder = (method, key, quantity = 2) => as('client', 'post', '/api/me/or
   .send({ address_id: addressId, items: [{ product_id: 1, quantity }], payment_method: method, idempotency_key: key });
 const setStatus = (id, status, extra = {}) => as('admin', 'post', `/api/admin/orders/${id}/status`).send({ status, ...extra });
 
+test('catalogue : les 10 marques existent en 6 kg et 12 kg', async () => {
+  const products = await ok(api.get('/api/products'));
+  const brands = ['Shell Gaz', 'Pétro Ivoire', 'Oryx Gaz', 'Ola Energy', 'Total', 'Corlay', 'Petroci', 'SIMAM Gaz', 'Saphyr Gaz', 'Kama Gaz'];
+  for (const brand of brands) {
+    assert.deepEqual(products.filter((product) => product.brand === brand).map((product) => product.weight_kg).sort((a, b) => a - b), [6, 12]);
+  }
+  assert.equal(products.some((product) => product.brand === 'BAAO Energy'), false);
+});
+
 test('inscription, OTP et connexion', async () => {
   await ok(api.post('/api/auth/register').send({ full_name: 'Awa Koné', phone: '0701020304', password: 'secret-123' }), 201);
   await ok(api.post('/api/auth/login').send({ phone: '0701020304', password: 'secret-123' }), 401);
@@ -39,12 +54,16 @@ test('préparation : stock, livreur, adresse', async () => {
   driverId = (await ok(as('admin', 'post', '/api/admin/drivers').send({ full_name: 'Yao', phone: '0505050505', password: 'livreur-123', kind: 'independant', commission_type: 'pourcentage', commission_value: 10 }), 201)).id;
   tokens.driver = (await ok(api.post('/api/auth/login').send({ phone: '0505050505', password: 'livreur-123' }))).token;
   await ok(as('driver', 'put', '/api/driver/availability').send({ available: true }));
-  addressId = (await ok(as('client', 'post', '/api/me/addresses').send({ zone_id: 6, quartier: 'Angré' }), 201)).id;
+  addressId = (await ok(as('client', 'post', '/api/me/addresses').send({ zone_id: 6, quartier: 'Angré', latitude: 5.39, longitude: -3.99 }), 201)).id;
 });
 
 test('commande en espèces jusqu’à la livraison', async () => {
   const o = await ok(newOrder('especes', 'cle-commande-1'), 201);
   assert.equal(o.total, 2 * 2500 + 1000);
+  const [clientOrder] = await ok(as('client', 'get', '/api/me/orders'));
+  assert.equal(clientOrder.items[0].brand, 'Shell Gaz');
+  assert.equal(clientOrder.items[0].weight_kg, 6);
+  assert.equal(clientOrder.items[0].quantity, 2);
   assert.equal((await ok(newOrder('especes', 'cle-commande-1'), 201)).id, o.id, 'pas de doublon');
   assert.equal((await stockOf(1)).reserved, 2);
   await ok(setStatus(o.id, 'confirmee'));
@@ -58,7 +77,7 @@ test('commande en espèces jusqu’à la livraison', async () => {
   const s = await stockOf(1);
   assert.deepEqual([s.full_available, s.reserved, s.in_delivery, s.delivered, s.empty_returned], [8, 0, 0, 2, 2]);
   const [f] = await ok(as('admin', 'get', '/api/admin/finance'));
-  assert.deepEqual([f.cash_collected, f.commissions], [5000, 400]);
+  assert.deepEqual([f.cash_collected, f.commissions], [5000, 500]);
 });
 
 test('paiement mobile : confirmation signée obligatoire', async () => {
@@ -86,6 +105,6 @@ test('permissions et tableau de bord', async () => {
   await ok(as('client', 'get', '/api/admin/orders'), 403);
   await ok(api.get('/api/admin/orders'), 401);
   const d = await ok(as('admin', 'get', '/api/admin/dashboard?from=2000-01-01&to=2100-01-01'));
-  assert.equal(d.revenue, 5000);
+  assert.equal(d.revenue, 6000);
 });
 
