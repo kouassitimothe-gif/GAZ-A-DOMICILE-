@@ -33,7 +33,8 @@ const DEMO_PRODUCTS = [6, 12].flatMap((weight_kg) => BRAND_PROFILES.map((profile
   description: weight_kg === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.',
   price: weight_kg === 6 ? 2500 : 5500, in_stock: true,
 })));
-const SUPPORT_PHONE = (import.meta.env.VITE_SUPPORT_PHONE || '').replace(/\D/g, '');
+const supportDigits = (import.meta.env.VITE_SUPPORT_PHONE || '2250758375865').replace(/\D/g, '');
+const SUPPORT_PHONE = /^0\d{9}$/.test(supportDigits) ? '225' + supportDigits : supportDigits || '2250758375865';
 const TEST_DELIVERY_ORIGIN = {
   name: 'Abatta, Carrefour Cyber',
   latitude: Number(import.meta.env.VITE_DELIVERY_ORIGIN_LATITUDE || 5.35035),
