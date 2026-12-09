@@ -68,6 +68,7 @@ export default function SatelliteTrackingMap({enabled=true,onArrive}) {
   },[mapAvailable,satellite]);
   useEffect(()=>{
     if(!line.current||!map.current)return;
+    map.current.invalidateSize();
     line.current.setLatLngs(points).setStyle({dashArray:routeState==='road'?null:'8 6'});
     map.current.fitBounds(line.current.getBounds(),{padding:[32,32],maxZoom:15});
   },[points,routeState,mapAvailable]);
