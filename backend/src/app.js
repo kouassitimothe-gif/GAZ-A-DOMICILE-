@@ -14,10 +14,13 @@ import paymentRoutes from './routes/payments.js';
 export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, paymentGateway, testInvite, trustProxy = false }) {
   const app = express();
   app.set('trust proxy', trustProxy);
-  app.use(helmet(), cors({ origin: corsOrigin?.split(',') }));
+  app.use(helmet(), cors({ origin: corsOrigin?.split(',').map(origin => origin.trim()).filter(Boolean) }));
   app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
   const deps = { db, secret, webhookSecret, notifier, paymentGateway, testInvite, authenticate: auth(db, secret) };
-  app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/health', async (req,res) => {
+    try { await db.query('SELECT 1'); res.json({ok:true}); }
+    catch { res.status(503).json({ok:false}); }
+  });
   app.get('/api/subscription/me', deps.authenticate('livreur','resp_stocks'), route(async (req,res) => res.json(await subscriptionStatus(db,req.user.id,req.user.role))));
   app.use('/api/auth', authRoutes(deps));
   app.use('/api/payments', paymentRoutes(deps));

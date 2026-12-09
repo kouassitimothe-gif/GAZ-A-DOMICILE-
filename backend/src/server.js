@@ -29,4 +29,4 @@ createApp({
   paymentGateway: waveConfig.every(Boolean)
     ? createWaveGateway({ apiKey: process.env.WAVE_API_KEY, webhookSecret: process.env.WAVE_WEBHOOK_SECRET, publicWebUrl: process.env.PUBLIC_WEB_URL })
     : null,
-}).listen(PORT, () => console.log(`API sur http://localhost:${PORT}`));
+}).listen(PORT, '0.0.0.0', () => console.log(`API sur http://localhost:${PORT}`));

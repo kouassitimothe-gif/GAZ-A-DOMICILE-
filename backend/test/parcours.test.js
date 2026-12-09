@@ -229,3 +229,9 @@ test('abonnements du mois : tarifs par rôle, règlement manuel et protection co
   const summary=await ok(as('driver','get','/api/driver/earnings'));
   assert.equal(summary.commissions,250);
 });
+
+test('healthcheck vérifie aussi la base de données', async () => {
+  assert.deepEqual(await ok(api.get('/api/health')), {ok:true});
+  const unavailable=request(createApp({db:{query:async()=>{throw new Error('DB indisponible')}},secret,webhookSecret}));
+  assert.deepEqual(await ok(unavailable.get('/api/health'),503),{ok:false});
+});
