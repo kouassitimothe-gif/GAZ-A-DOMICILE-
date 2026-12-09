@@ -10,6 +10,7 @@ const TABS = [
   ['Livreurs', Drivers, ['resp_livreurs']],
   ['Produits et zones', Catalog, []],
   ['Finances', Finance, ['comptable']],
+  ['Abonnements', Subscriptions, ['comptable']],
   ['Clients', Clients, ['service_client']],
   ['Incidents', Incidents, ['resp_commandes', 'resp_livreurs', 'service_client', 'comptable']],
 ];
@@ -225,7 +226,7 @@ function Stock() {
 function Drivers() {
   const drivers = useData('/admin/drivers');
   const [act, error] = useAction(drivers.reload);
-  const empty = { full_name: '', phone: '', password: '', kind: 'salarie', commission_type: 'fixe', commission_value: 0 };
+  const empty = { full_name: '', phone: '', password: '', kind: 'salarie', commission_type: 'pourcentage', commission_value: 5 };
   const [f, setF] = useState(empty);
   const bind = (k) => ({ value: f[k], onChange: (e) => setF({ ...f, [k]: e.target.value }) });
   return (
@@ -235,8 +236,7 @@ function Drivers() {
         <input required placeholder="Nom" {...bind('full_name')} /><input required placeholder="Téléphone" {...bind('phone')} />
         <input required type="password" placeholder="Mot de passe provisoire" {...bind('password')} />
         <select {...bind('kind')}><option value="salarie">Salarié</option><option value="independant">Partenaire indépendant</option></select>
-        <select {...bind('commission_type')}><option value="fixe">Montant fixe</option><option value="pourcentage">Pourcentage</option><option value="zone">Tarif par zone</option></select>
-        <input type="number" min="0" placeholder="Valeur" {...bind('commission_value')} />
+        <p>Commission : 5 % du prix des bouteilles livrées, hors frais de livraison. Abonnement : 700 FCFA / mois.</p>
         <button>Créer</button>{error}
       </form>
       <Table head={['Nom', 'Téléphone', 'Type', 'Disponible']}>
@@ -318,6 +318,44 @@ function Catalog() {
       </Table>
     </>
   );
+}
+
+function Subscriptions() {
+  const subscriptions=useData('/admin/subscriptions');
+  const [account,setAccount]=useState('');
+  const [reference,setReference]=useState('');
+  const [confirmed,setConfirmed]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [error,setError]=useState('');
+  const rows=subscriptions.data?.accounts || [];
+  const due=rows.reduce((sum,row)=>sum+Number(row.amount),0);
+  const received=rows.filter(row=>row.paid).reduce((sum,row)=>sum+Number(row.amount),0);
+  async function record(e){
+    e.preventDefault();
+    if(busy||!confirmed||!account)return;
+    setBusy(true);setNotice('');setError('');
+    try{
+      await api('/admin/subscriptions/'+account+'/record',{method:'POST',body:{period:subscriptions.data.period,reference,confirmed}});
+      setNotice('Règlement enregistré.');setAccount('');setReference('');setConfirmed(false);await subscriptions.reload();
+    }catch(e){setError(e.message)}finally{setBusy(false)}
+  }
+  return <>
+    <section className="card"><h2>Abonnements mensuels · {subscriptions.data?.period || '—'}</h2>
+      <p>Livreurs : 700 FCFA / mois · Gérants de dépôt : 1 200 FCFA / mois.</p>
+      {subscriptions.data && <p>Attendu : {fcfa(due)} · Enregistré : {fcfa(received)} · Reste : {fcfa(due-received)}</p>}
+      {subscriptions.error && <p className="error">{subscriptions.error}</p>}
+      <button type="button" className="alt" onClick={subscriptions.reload}>Actualiser</button>
+    </section>
+    <form className="card" onSubmit={record}><h2>Enregistrer un règlement reçu</h2>
+      <label>Abonné<select required value={account} onChange={e=>{setAccount(e.target.value);setConfirmed(false)}}><option value="">Choisir</option>{rows.filter(row=>!row.paid).map(row=><option key={row.id} value={row.id}>{row.full_name} · {fcfa(row.amount)}</option>)}</select></label>
+      <label>Référence du règlement ou reçu<input required minLength="3" maxLength="200" value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false)}}/></label>
+      <label><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Je confirme avoir réellement reçu ce règlement.</label>
+      <button disabled={busy||!confirmed||!account}>Enregistrer</button>
+      {notice && <p role="status">{notice}</p>}{error && <p className="error" role="alert">{error}</p>}
+    </form>
+    <Table head={['Nom','Profil','Tarif mensuel','État','Référence']}>{rows.map(row=><tr key={row.id}><td>{row.full_name}</td><td>{row.role==='livreur'?'Livreur':'Gérant de dépôt'}</td><td>{fcfa(row.amount)}</td><td>{row.paid?'Réglé':'À régler'}</td><td>{row.reference||'—'}</td></tr>)}</Table>
+  </>;
 }
 
 function Finance() {

@@ -148,13 +148,9 @@ export async function changeStatus(db, orderId, next, userId, { check, driverId,
         await c.query('INSERT INTO payments (order_id, method, amount, reference, status) VALUES ($1,$2,$3,$4,$5)',
           [o.id, 'especes', cash, `ESP-${o.id}`, 'encaisse']);
       }
-      const { rows: [d] } = await c.query(
-        `SELECT d.*, z.driver_fee FROM drivers d, addresses a JOIN zones z ON z.id=a.zone_id WHERE d.user_id=$1 AND a.id=$2`,
-        [o.driver_id, o.address_id]);
-      set.driver_commission = d.kind === 'salarie' ? 0
-        : d.commission_type === 'fixe' ? d.commission_value
-        : d.commission_type === 'pourcentage' ? Math.round(o.subtotal * d.commission_value / 100)
-        : d.driver_fee;
+      // 5 % du prix des bouteilles (hors livraison et promotions), pour tous les livreurs.
+      // Le subtotal conserve le prix de vente au moment de la commande.
+      set.driver_commission = Math.round(o.subtotal * 5 / 100);
       set.delivered_at = new Date().toISOString();
     }
 

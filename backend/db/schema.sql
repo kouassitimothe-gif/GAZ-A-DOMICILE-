@@ -138,3 +138,13 @@ CREATE TABLE audit_log (
   detail TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS subscription_receipts (
+  user_id INT NOT NULL REFERENCES users(id),
+  period TEXT NOT NULL CHECK (period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  amount INT NOT NULL CHECK (amount > 0),
+  reference TEXT NOT NULL,
+  recorded_by INT NOT NULL REFERENCES users(id),
+  paid_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id,period)
+);

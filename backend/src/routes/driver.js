@@ -8,6 +8,12 @@ export default function driverRoutes({ db, authenticate, notifier }) {
   const r = Router();
   r.use(authenticate('livreur'));
 
+  r.get('/earnings', route(async (req,res) => {
+    const {rows:[row]} = await db.query(`SELECT count(*)::int AS deliveries, COALESCE(sum(driver_commission),0)::int AS commissions
+      FROM orders WHERE driver_id=$1 AND status='livree'
+      AND date_trunc('month', delivered_at AT TIME ZONE 'UTC')=date_trunc('month', now() AT TIME ZONE 'UTC')`,[req.user.id]);
+    res.json(row);
+  }));
   r.get('/profile', route(async (req, res) => {
     const { rows: [d] } = await db.query('SELECT * FROM drivers WHERE user_id=$1', [req.user.id]);
     res.json(d);
@@ -20,7 +26,7 @@ export default function driverRoutes({ db, authenticate, notifier }) {
   r.get('/missions', route(async (req, res) => {
     // Le code de réception n'est jamais transmis au livreur.
     const { rows } = await db.query(
-      `SELECT o.id, o.status, o.total, o.payment_method, o.payment_status, o.instructions, o.driver_commission, o.created_at,
+      `SELECT o.id, o.status, o.total, o.subtotal, o.payment_method, o.payment_status, o.instructions, o.driver_commission, o.created_at,
               u.full_name AS client_name, u.phone AS client_phone, z.commune, a.quartier, a.landmark, a.latitude, a.longitude,
               (SELECT string_agg(oi.quantity || ' × ' || p.weight_kg || ' kg', ', ') FROM order_items oi JOIN products p ON p.id=oi.product_id WHERE oi.order_id=o.id) AS items
        FROM orders o JOIN users u ON u.id=o.client_id JOIN addresses a ON a.id=o.address_id JOIN zones z ON z.id=a.zone_id

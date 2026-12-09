@@ -7,6 +7,8 @@ import authRoutes from './routes/auth.js';
 import clientRoutes from './routes/client.js';
 import driverRoutes from './routes/driver.js';
 import adminRoutes from './routes/admin.js';
+import { subscriptionStatus } from './services/subscriptions.js';
+import { route } from './http.js';
 import paymentRoutes from './routes/payments.js';
 
 export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, paymentGateway, testInvite, trustProxy = false }) {
@@ -16,6 +18,7 @@ export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, pay
   app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
   const deps = { db, secret, webhookSecret, notifier, paymentGateway, testInvite, authenticate: auth(db, secret) };
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/subscription/me', deps.authenticate('livreur','resp_stocks'), route(async (req,res) => res.json(await subscriptionStatus(db,req.user.id,req.user.role))));
   app.use('/api/auth', authRoutes(deps));
   app.use('/api/payments', paymentRoutes(deps));
   app.use('/api/driver', driverRoutes(deps));

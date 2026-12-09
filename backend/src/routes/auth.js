@@ -70,7 +70,7 @@ export default function authRoutes({ db, secret, notifier, authenticate, testInv
         const result = await c.query('UPDATE users SET verified=TRUE WHERE id=$1 RETURNING *',[pending.id]);
         u = result.rows[0];
       }
-      if (b.role === 'livreur') await c.query("INSERT INTO drivers (user_id,kind,available,commission_type,commission_value) VALUES ($1,'independant',FALSE,'fixe',0)",[u.id]);
+      if (b.role === 'livreur') await c.query("INSERT INTO drivers (user_id,kind,available,commission_type,commission_value) VALUES ($1,'independant',FALSE,'pourcentage',5)",[u.id]);
       await c.query('DELETE FROM otp_codes WHERE phone=$1',[b.phone]);
       await audit(c,u.id,'inscription_test',b.role);
       return u;

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { api, fcfa } from '../lib/api.js';
+import SubscriptionCard from '../components/SubscriptionCard.jsx';
 import { useData } from '../lib/useData.js';
 
 const LOCATIONS = {
@@ -9,6 +10,7 @@ const LOCATIONS = {
 const STOCK_PLACES = Object.entries(LOCATIONS).slice(0, 5);
 
 export default function DepotManager({ user, onLogout }) {
+  const subscription = useData('/subscription/me');
   const dashboard = useData('/admin/dashboard');
   const products = useData('/admin/products');
   const movements = useData('/admin/stock/movements');
@@ -23,7 +25,7 @@ export default function DepotManager({ user, onLogout }) {
     empty: out.empty + Number(item.empty_returned || 0),
   }), { full: 0, reserved: 0, empty: 0 }), [stock]);
 
-  const refresh = () => { dashboard.reload(); products.reload(); movements.reload(); };
+  const refresh = () => { dashboard.reload(); products.reload(); movements.reload(); subscription.reload(); };
   const submitMovement = async (event) => {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
@@ -40,6 +42,7 @@ export default function DepotManager({ user, onLogout }) {
   return <div className="depot-page"><div className="session-actions"><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>
     <header className="depot-welcome"><div><p className="dashboard-eyebrow">ESPACE DÉPÔT</p><h2>Bonjour{user?.full_name ? `, ${user.full_name.split(' ')[0]}` : ''} 👋</h2><p>Gérez les bouteilles, enregistrez les entrées et surveillez les seuils de stock.</p></div><button className="depot-refresh" onClick={refresh}>↻ Actualiser</button></header>
     {(dashboard.error || products.error || movements.error) && <p className="depot-alert" role="status">Données non disponibles : {dashboard.error || products.error || movements.error}. Vérifiez la connexion au serveur.</p>}
+    <SubscriptionCard subscription={subscription}/>
     <section className="depot-kpis">
       <article className="depot-kpi"><span>Produits au catalogue</span><b>{products.data?.length ?? '—'}</b><small>Références actives et inactives</small></article>
       <article className="depot-kpi"><span>Bouteilles pleines</span><b>{dashboard.data ? totals.full : '—'}</b><small>Disponibles pour les commandes</small></article>

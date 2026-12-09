@@ -77,7 +77,7 @@ test('commande en espèces jusqu’à la livraison', async () => {
   const s = await stockOf(1);
   assert.deepEqual([s.full_available, s.reserved, s.in_delivery, s.delivered, s.empty_returned], [8, 0, 0, 2, 2]);
   const [f] = await ok(as('admin', 'get', '/api/admin/finance'));
-  assert.deepEqual([f.cash_collected, f.commissions], [5000, 500]);
+  assert.deepEqual([f.cash_collected, f.commissions], [5000, 250]);
 });
 
 test('paiement mobile : confirmation signée obligatoire', async () => {
@@ -206,6 +206,26 @@ test('inscription autonome sur invitation : client et livreur, aucun SMS, aucun 
   assert.equal(driver.user.role,'livreur');
   const d = (await db.query('SELECT * FROM drivers WHERE user_id=$1',[driver.user.id])).rows[0];
   assert.equal(d.available,false);
-  assert.equal(d.commission_value,0);
+  assert.equal(d.commission_value,5);
   await ok(testApi.get('/api/admin/clients').set('Authorization','Bearer '+driver.token),403);
+});
+
+test('abonnements du mois : tarifs par rôle, règlement manuel et protection contre les doublons', async () => {
+  const mine = await ok(as('driver','get','/api/subscription/me'));
+  assert.equal(mine.amount,700);
+  assert.equal(mine.paid,false);
+  const {rows:[depot]}=await db.query("INSERT INTO users (full_name,phone,password_hash,role,verified) VALUES ('Dépôt test','0701020331',$1,'resp_stocks',TRUE) RETURNING id",[await bcrypt.hash('depot-test-123',4)]);
+  const depotLogin=await ok(api.post('/api/auth/login').send({phone:'0701020331',password:'depot-test-123'}));
+  const d=await ok(api.get('/api/subscription/me').set('Authorization','Bearer '+depotLogin.token));
+  assert.equal(d.amount,1200);
+  await ok(as('driver','get','/api/admin/subscriptions'),403);
+  const payload={period:mine.period,reference:'Reçu test 001',confirmed:true};
+  await ok(as('driver','post','/api/admin/subscriptions/'+driverId+'/record').send(payload),403);
+  const recorded=await ok(as('admin','post','/api/admin/subscriptions/'+driverId+'/record').send(payload),201);
+  assert.equal(recorded.amount,700);
+  await ok(as('admin','post','/api/admin/subscriptions/'+driverId+'/record').send(payload),409);
+  assert.equal((await ok(as('driver','get','/api/subscription/me'))).paid,true);
+  assert.equal((await ok(as('admin','post','/api/admin/subscriptions/'+depot.id+'/record').send({...payload,reference:'Reçu test 002'}),201)).amount,1200);
+  const summary=await ok(as('driver','get','/api/driver/earnings'));
+  assert.equal(summary.commissions,250);
 });

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { route, fail, audit, PERMISSIONS, passwordSchema } from '../http.js';
 import { changeStatus, moveStock } from '../services/orders.js';
 import { syncCatalog } from '../services/catalog.js';
+import { currentPeriod, recordSubscription } from '../services/subscriptions.js';
 import { notifyOrderStatus } from '../services/notify.js';
 
 const int = z.number().int().min(0);
@@ -76,7 +77,7 @@ export default function adminRoutes({ db, authenticate, notifier, paymentGateway
         `INSERT INTO users (full_name, phone, password_hash, role, verified) VALUES ($1,$2,$3,'livreur',TRUE) RETURNING id`,
         [b.full_name, b.phone, hash]);
       await c.query('INSERT INTO drivers (user_id, kind, commission_type, commission_value) VALUES ($1,$2,$3,$4)',
-        [u.id, b.kind, b.commission_type, b.commission_value]);
+        [u.id, b.kind, 'pourcentage', 5]);
       await audit(c, req.user.id, 'creation_livreur', `#${u.id}`);
       return u;
     });
@@ -137,6 +138,21 @@ export default function adminRoutes({ db, authenticate, notifier, paymentGateway
     res.status(201).json({ ok: true });
   }));
 
+  r.get('/subscriptions', can('finance'), route(async (req,res) => {
+    const period = currentPeriod();
+    const {rows} = await db.query(`SELECT u.id,u.full_name,u.role,
+       CASE WHEN u.role='livreur' THEN 700 ELSE 1200 END AS amount,
+       (s.user_id IS NOT NULL) AS paid,s.paid_at,s.reference
+       FROM users u LEFT JOIN subscription_receipts s ON s.user_id=u.id AND s.period=$1
+       WHERE u.active AND u.verified AND u.role IN ('livreur','resp_stocks') ORDER BY u.role,u.full_name`,[period]);
+    res.json({period,accounts:rows});
+  }));
+  r.post('/subscriptions/:id/record', can('finance'), route(async (req,res) => {
+    const b=z.object({period:z.string().regex(/^\d{4}-\d{2}$/),reference:z.string().trim().min(3).max(200),confirmed:z.literal(true)}).parse(req.body);
+    const userId=Number(req.params.id);
+    if(!Number.isSafeInteger(userId)||userId<=0) fail(400,'Compte invalide');
+    res.status(201).json(await recordSubscription(db,userId,req.user.id,b.period,b.reference));
+  }));
   list('/finance', 'finance',
     `SELECT u.id AS driver_id, u.full_name, count(o.id)::int AS deliveries,
             coalesce(sum(o.cash_collected),0)::int AS cash_collected, coalesce(sum(o.driver_commission),0)::int AS commissions

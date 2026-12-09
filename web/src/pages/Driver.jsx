@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, fcfa } from '../lib/api.js';
+import SubscriptionCard from '../components/SubscriptionCard.jsx';
 import { useData } from '../lib/useData.js';
 
 const DEMO_MISSION = {
@@ -10,6 +11,8 @@ const DEMO_MISSION = {
 const DRIVER_STATUS = { livreur_affecte: 'À prendre en charge', en_livraison: 'En cours de livraison', livree: 'Livrée', annulee: 'Échec / annulée' };
 
 export default function Driver({ user, onLogout }) {
+  const subscription = useData('/subscription/me');
+  const earnings = useData('/driver/earnings');
   const profile = useData('/driver/profile');
   const missions = useData('/driver/missions');
   const [available, setAvailable] = useState(false);
@@ -27,7 +30,7 @@ export default function Driver({ user, onLogout }) {
   const demoMission = isDemo && !mission ? DEMO_MISSION : null;
   const current = mission || demoMission;
   const completed = missions.data?.filter((item) => ['livree', 'annulee'].includes(item.status)) || [];
-  const refresh = () => { profile.reload(); missions.reload(); };
+  const refresh = () => { profile.reload(); missions.reload(); subscription.reload(); earnings.reload(); };
 
   const action = async (path, body = {}) => {
     setBusy(true); setError(''); setMessage('');
@@ -58,6 +61,8 @@ export default function Driver({ user, onLogout }) {
   return <div className="driver-app"><div className="session-actions"><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>
     <header className="driver-head"><div><p className="driver-kicker">GAZ À DOMICILE · LIVRAISON</p><h1>Espace livreur</h1><span>Bonjour, {user?.full_name?.split(' ')[0] || 'Yao'}</span></div><label className="availability"><input type="checkbox" checked={available} disabled={!profile.data || busy} onChange={(e) => updateAvailability(e.target.checked)}/><span><i className={available ? 'available-dot on' : 'available-dot'} />{available ? 'Disponible' : 'Indisponible'}</span></label></header>
     <main className="driver-main">
+      <SubscriptionCard subscription={subscription}/>
+      <section className="card subscription-card"><h3>Mes commissions du mois</h3><strong>{earnings.data ? fcfa(earnings.data.commissions) : '—'}</strong><p>{earnings.data?.deliveries ?? '—'} livraison(s) terminée(s)</p><small>5 % du prix des bouteilles, hors frais de livraison. Montant acquis, pas nécessairement déjà versé.</small></section>
       {isDemo && <p className="driver-demo-banner"><b>Mode aperçu</b> {profile.error || missions.error}. La mission affichée est fictive et aucune action ne sera envoyée.</p>}
       {!isDemo && error && <p className="error driver-feedback">{error}</p>}
       {message && <p className="driver-feedback success-feedback" role="status">{message}</p>}
@@ -65,7 +70,7 @@ export default function Driver({ user, onLogout }) {
       {current ? <article className="driver-mission-card">
         <div className="driver-mission-top"><div><small>COMMANDE</small><h3>#{current.id}</h3></div><span className={`driver-status ${current.status === 'en_livraison' ? 'in-progress' : ''}`}>{DRIVER_STATUS[current.status] || current.status}</span></div>
         <div className="driver-route"><div className="route-point"><i className="route-pin pickup"/><div><small>CLIENT · {current.commune}</small><b>{current.client_name}</b><span>{current.quartier}{current.landmark ? ` · ${current.landmark}` : ''}</span></div></div><div className="route-line"/><div className="route-point"><i className="route-pin drop"/><div><small>ARTICLES À LIVRER</small><b>{current.items || 'Bouteilles de gaz'}</b><span>{current.instructions || 'Suivre les indications du client'}</span></div></div></div>
-        <div className="driver-order-bottom"><div><small>À encaisser</small><b>{current.payment_method === 'especes' && current.payment_status !== 'paye' ? fcfa(current.total) : current.payment_status === 'paye' ? 'Déjà payé' : 'Paiement mobile à vérifier'}</b></div><div><small>Commune</small><b>{current.commune}</b></div></div>
+        <div className="driver-order-bottom"><div><small>À encaisser</small><b>{current.payment_method === 'especes' && current.payment_status !== 'paye' ? fcfa(current.total) : current.payment_status === 'paye' ? 'Déjà payé' : 'Paiement mobile à vérifier'}</b></div><div><small>Commune</small><b>{current.commune}</b></div>{mission && <div><small>Commission estimée (5 %)</small><b>{fcfa(Math.round(current.subtotal * 0.05))}</b></div>}</div>
         <div className="driver-actions"><a href={`tel:${current.client_phone?.replaceAll(' ', '') || ''}`}>☎ &nbsp; Appeler le client</a><a href={current.latitude && current.longitude ? `https://maps.google.com/?q=${current.latitude},${current.longitude}` : `https://maps.google.com/?q=${encodeURIComponent(`${current.quartier} ${current.commune} Abidjan`)}`} target="_blank" rel="noreferrer">↗ &nbsp; Itinéraire</a></div>
         {mission?.status === 'livreur_affecte' && <div className="driver-action-row"><button className="driver-primary-action" disabled={busy} onClick={() => action(`/driver/missions/${mission.id}/start`)}>Commencer la livraison</button><button className="driver-secondary-action" disabled={busy} onClick={() => action(`/driver/missions/${mission.id}/refuse`)}>Refuser</button></div>}
       </article> : <article className="driver-empty"><span>✓</span><h3>Aucune mission en cours</h3><p>Gardez votre statut disponible pour recevoir une nouvelle livraison.</p></article>}
