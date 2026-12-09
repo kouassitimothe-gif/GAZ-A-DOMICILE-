@@ -716,3 +716,7 @@ body, button, input, select, textarea { font-weight:700; }
 .test-tracking-steps .done span { background:#e4f2e8; color:#17633b; }
 .test-tracking-steps .current span { background:var(--blue); color:white; }
 .test-tracking-steps .pending { color:#657083; }
+
+.tracking-map-card progress { width:100%; height:12px; accent-color:var(--blue); margin:12px 0 0; }
+.tracking-map-card .google-map-actions .primary-cta { flex:1 1 100%; }
+.tracking-map-card small { display:block; line-height:1.5; }

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, fcfa, STATUS, PAYMENTS } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 import GoogleDeliveryMap from '../components/GoogleDeliveryMap.jsx';
+import SatelliteTrackingMap from '../components/SatelliteTrackingMap.jsx';
 
 const BRAND_PROFILES = [
   { label: 'Shell Gaz', aliases: ['shell', 'shell gas'], color: '#173d7a', colorName: 'Bleu nuit', logo: 'brand-logos/shell.png', outline: '#102b5b', base: '#0b2858', bottlePhotos: { 6: 'bottle-photos/shell-6kg.webp', 12: 'bottle-photos/shell-12kg.webp' } },
@@ -361,8 +362,9 @@ export default function Shop({ user, askLogin, onLogout }) {
         {simulation.products.map((p,i)=><p key={i}>{p.quantity} × {p.name} — {fcfa(p.quantity*p.price)}</p>)}
         <ol className="test-tracking-steps">{steps.map((label,i)=><li key={label} className={i<simulation.step?'done':i===simulation.step?'current':'pending'}><span aria-hidden="true">{i<simulation.step?'✓':i+1}</span><b>{label}</b><small>{i<simulation.step?'Terminé':i===simulation.step?'Étape actuelle':'À venir'}</small></li>)}</ol>
         {simulation.step<steps.length-1 ? <button type="button" className="primary-cta" onClick={()=>setSimulation(old=>({...old,step:Math.min(old.step+1,steps.length-1)}))}>Simuler l’étape suivante</button> : <p role="status">Parcours de démonstration terminé.</p>}
+        <SatelliteTrackingMap key={simulation.id} enabled={simulation.step>=5} onArrive={()=>setSimulation(old=>old?{...old,step:6}:old)}/>
         {simulation.destination && <GoogleDeliveryMap destination={simulation.destination} title="Adresse choisie pour le test"/>}
-        <p className="notice">Les statuts sont simulés manuellement. Aucun livreur n’est affecté et aucune position en direct n’est affichée. Aucun stock, revenu ou abonnement n’est modifié.</p>
+        <p className="notice">Les statuts et le déplacement de la moto sont simulés. Aucun livreur réel n’est affecté et aucune position en direct n’est affichée. Aucun stock, revenu ou abonnement n’est modifié.</p>
         <button type="button" className="account-button" onClick={()=>go('suivi')}>Voir mes vraies commandes</button>
         <button type="button" className="account-button" onClick={()=>{setSimulation(null);go('paiement');}}>Recommencer le test</button>
       </section></>;
@@ -375,6 +377,6 @@ export default function Shop({ user, askLogin, onLogout }) {
     return <><PageHeader title={'Commande n°' + order.id} onBack={() => go('home')}/><section className="card customer-address">{simulation && <button type="button" className="account-button" onClick={()=>go('suivi-test')}>Voir le suivi de test</button>}<h2>{STATUS[order.status] || order.status}</h2><p>Total : {fcfa(order.total)}</p><p>Paiement : {order.payment_status}</p><GoogleDeliveryMap destination={{latitude:order.latitude,longitude:order.longitude}} title="Destination de la commande"/><p>La carte indique l’adresse de livraison, pas la position en direct du livreur.</p><button className="account-button" onClick={orders.reload}>Actualiser le suivi</button>{order.status !== 'annulee' && order.status !== 'livree' && <div className="receipt-code"><span>Code de réception à donner uniquement lors de la livraison</span><strong>{order.delivery_code}</strong></div>}{order.items?.map(item => <p key={item.product_id}>{item.quantity} × {item.name}</p>)}</section></>;
   };
 
-  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/>, 'suivi-test': <TestTracking/>, adresse: <AddressForm zones={zones.data || []} addresses={addresses.data || []} selected={realAddress?.id} onBack={() => go('home')} onSelect={id => { setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} onSaved={id => { addresses.reload(); setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} /> };
+  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/>, 'suivi-test': page === 'suivi-test' ? TestTracking() : null, adresse: <AddressForm zones={zones.data || []} addresses={addresses.data || []} selected={realAddress?.id} onBack={() => go('home')} onSelect={id => { setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} onSaved={id => { addresses.reload(); setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} /> };
   return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page==='suivi-test'?'suivi':page} onNavigate={go} count={quantity}/></div>;
 }

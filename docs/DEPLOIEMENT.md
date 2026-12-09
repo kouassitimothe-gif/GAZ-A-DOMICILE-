@@ -57,3 +57,6 @@ Les liens Maps URLs de navigation fonctionnent sans clé. Les adresses enregistr
 
 ## Suivi après paiement simulé
 La validation d'un moyen Mobile Money non configuré ouvre un suivi de commande fictive dans l'espace client. Les étapes sont avancées manuellement jusqu'à la livraison. Le panier est conservé, aucun appel de commande ou de paiement n'est effectué, et aucun code de réception réel n'est généré. La simulation reste en mémoire pendant la session d'affichage uniquement (perdue au rechargement ou à la déconnexion). Les vraies commandes restent séparées. Les moyens de paiement marchands effectivement configurés gardent leur parcours réel.
+
+## Simulation du déplacement livreur
+Le suivi de paiement fictif contient une carte Leaflet avec vues satellite Esri et plan OpenStreetMap. Le trajet fixe de démonstration part d'Abatta vers un point fictif à Abidjan, calculé par OSRM ou représenté par un segment schématique explicitement indiqué en cas d'échec. La moto peut être animée, mise en pause et relancée ; l'arrivée après 25 secondes marque la livraison de démonstration terminée. Aucune coordonnée client n'est transmise par cette animation, aucun GPS réel ni opération backend n'est déclenché. Les liens et la carte Google Maps de l'adresse client restent séparés. Le suivi réel nécessitera une transmission GPS consentie et authentifiée.
