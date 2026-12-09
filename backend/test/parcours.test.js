@@ -168,3 +168,24 @@ test('préparation du lancement : accès administrateur et état sans secrets', 
   assert.ok(d.available_stock >= 0);
   await ok(api.get('/api/admin/setup'), 401);
 });
+
+test('client de test sans SMS : administrateur uniquement, pas de remplacement des comptes vérifiés', async () => {
+  const payload = { full_name:'Client de test', phone:'0701020311', password:'test-prive-1234', confirmed_control:true };
+  const smsBefore = lastSms;
+  await ok(api.post('/api/admin/clients/test').send(payload),401);
+  await ok(as('driver','post','/api/admin/clients/test').send(payload),403);
+  await ok(as('admin','post','/api/admin/clients/test').send({...payload,confirmed_control:false}),400);
+  const created = await ok(as('admin','post','/api/admin/clients/test').send(payload),201);
+  assert.equal(created.activated_existing,false);
+  const session = await ok(api.post('/api/auth/login').send({phone:payload.phone,password:payload.password}));
+  assert.equal(session.user.role,'client');
+  await ok(as('admin','post','/api/admin/clients/test').send({...payload,password:'autre-pass-123'}),409);
+  assert.equal(lastSms,smsBefore);
+  const pending = {...payload, phone:'0701020312'};
+  await ok(api.post('/api/auth/register').send(pending),201);
+  await ok(as('admin','post','/api/admin/clients/test').send({...pending,password:'incorrect-123'}),409);
+  const activated = await ok(as('admin','post','/api/admin/clients/test').send(pending),201);
+  assert.equal(activated.activated_existing,true);
+  await ok(api.post('/api/auth/login').send({phone:pending.phone,password:pending.password}));
+  assert.equal((await db.query('SELECT * FROM otp_codes WHERE phone=$1',[pending.phone])).rows.length,0);
+});

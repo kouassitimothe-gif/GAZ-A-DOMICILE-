@@ -31,7 +31,7 @@ export default function Auth({ onLogin, expectedRole = 'client' }) {
       if (mode === 'verify') done(await api('/auth/verify', { method: 'POST', body: { phone, code } }));
       if (mode === 'forgot') { await api('/auth/forgot', { method: 'POST', body: { phone } }); setF({ ...f, password: '' }); setMode('reset'); }
       if (mode === 'reset') { await api('/auth/reset', { method: 'POST', body: { phone, code, password } }); setMode('login'); }
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(mode === 'register' && /SMS indisponible/i.test(err.message) ? 'SMS indisponible. Pour les tests internes, demande à ton administrateur de créer ou activer ton compte de test sans SMS.' : err.message); }
   }
   const titles = { login: 'Connexion', register: 'Créer un compte client', verify: 'Code reçu par SMS', forgot: 'Mot de passe oublié', reset: 'Nouveau mot de passe' };
   return (

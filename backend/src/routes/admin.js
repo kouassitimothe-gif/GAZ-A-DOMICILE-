@@ -142,7 +142,39 @@ export default function adminRoutes({ db, authenticate, notifier, paymentGateway
             coalesce(sum(o.cash_collected),0)::int AS cash_collected, coalesce(sum(o.driver_commission),0)::int AS commissions
      FROM drivers d JOIN users u ON u.id=d.user_id LEFT JOIN orders o ON o.driver_id=u.id AND o.status='livree'
      GROUP BY u.id, u.full_name ORDER BY u.full_name`);
-  list('/clients', 'clients', `SELECT id, full_name, phone, email, active, created_at FROM users WHERE role='client' ORDER BY id DESC LIMIT 200`);
+  list('/clients', 'clients', `SELECT id, full_name, phone, email, active, verified, created_at FROM users WHERE role='client' ORDER BY id DESC LIMIT 200`);
+
+  // Provisionnement manuel de test, réservé aux administrateurs.
+  // Ne jamais écraser un compte existant ni vérifier automatiquement un numéro public.
+  r.post('/clients/test', can('catalog'), route(async (req, res) => {
+    const b = z.object({
+      full_name: z.string().trim().min(2).max(150),
+      phone: z.string().regex(/^0\d{9}$/),
+      password: passwordSchema,
+      confirmed_control: z.literal(true),
+    }).parse(req.body);
+    const hash = await bcrypt.hash(b.password, 12);
+    const result = await db.tx(async c => {
+      const { rows: [created] } = await c.query(
+        `INSERT INTO users (full_name, phone, password_hash, role, verified)
+         VALUES ($1,$2,$3,'client',TRUE) ON CONFLICT (phone) DO NOTHING RETURNING id`,
+        [b.full_name,b.phone,hash]);
+      let id = created?.id;
+      if (!id) {
+        const { rows: [pending] } = await c.query('SELECT id,role,active,verified,password_hash FROM users WHERE phone=$1 FOR UPDATE', [b.phone]);
+        if (!pending || pending.role !== 'client' || !pending.active || pending.verified ||
+            !(await bcrypt.compare(b.password,pending.password_hash))) {
+          fail(409, 'Compte existant : utilisez un autre numéro ou le mot de passe exact de votre inscription client non vérifiée.');
+        }
+        id = pending.id;
+        await c.query('UPDATE users SET verified=TRUE WHERE id=$1', [id]);
+      }
+      await c.query('DELETE FROM otp_codes WHERE phone=$1', [b.phone]);
+      await audit(c, req.user.id, 'provisionnement_client_test', '#' + id);
+      return { id, activated_existing: !created };
+    });
+    res.status(201).json(result);
+  }));
   list('/incidents', 'orders_read', `SELECT i.*, u.full_name AS reporter FROM incidents i JOIN users u ON u.id=i.reporter_id ORDER BY i.id DESC LIMIT 100`);
   return r;
 }

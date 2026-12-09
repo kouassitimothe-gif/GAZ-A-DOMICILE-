@@ -21,7 +21,7 @@ export default function Admin({ role, onLogout }) {
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar"><div className="admin-brand">GAZ <span>À DOMICILE</span></div><nav>{tabs.map(([name], i) => <button key={name} className={i === tab ? 'selected' : ''} onClick={() => setTab(i)}>{name}</button>)}</nav></aside>
-      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>{ADMINS.includes(role) && tab === 0 && <SetupChecklist navigate={name => setTab(tabs.findIndex(t => t[0] === name))} />}<Page /></main>
+      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>{ADMINS.includes(role) && tab === 0 && <SetupChecklist navigate={name => setTab(tabs.findIndex(t => t[0] === name))} />}<Page role={role} /></main>
     </div>
   );
 }
@@ -341,17 +341,43 @@ function Finance() {
   );
 }
 
-function Clients() {
+function Clients({ role }) {
   const clients = useData('/admin/clients');
   const [filter, setFilter] = useState('');
+  const [form, setForm] = useState({ full_name:'', phone:'', password:'', confirmed_control:false });
+  const [busy,setBusy] = useState(false);
+  const [notice,setNotice] = useState('');
+  const [failure,setFailure] = useState('');
+  async function createTest(e) {
+    e.preventDefault();
+    if (busy || !form.confirmed_control) return;
+    setBusy(true); setNotice(''); setFailure('');
+    try {
+      const result = await api('/admin/clients/test',{method:'POST',body:form});
+      setNotice(result.activated_existing ? 'Inscription en attente activée. Connectez-vous avec le même téléphone et mot de passe.' : 'Compte client de test créé. Connectez-vous avec le téléphone et le mot de passe choisis.');
+      setForm({ full_name:'', phone:'', password:'', confirmed_control:false });
+      clients.reload();
+    } catch (err) { setFailure(err.message); }
+    finally { setBusy(false); }
+  }
   const rows = clients.data?.filter((c) => `${c.full_name} ${c.phone} ${c.email ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   return <>
+    {ADMINS.includes(role) && <form className="card" onSubmit={createTest}>
+      <h2>Créer un client de test sans SMS</h2>
+      <p>Réservé aux tests internes. Pour une inscription déjà en attente, saisissez le même numéro et le mot de passe exact. Les comptes déjà vérifiés ne sont pas modifiés.</p>
+      <label>Nom et prénom<input required minLength="2" maxLength="150" value={form.full_name} onChange={e=>setForm({...form,full_name:e.target.value})}/></label>
+      <label>Téléphone de test<input type="tel" required pattern="0[0-9]{9}" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
+      <label>Mot de passe (8 caractères minimum)<input type="password" required minLength="8" autoComplete="new-password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></label>
+      <label><input type="checkbox" required checked={form.confirmed_control} onChange={e=>setForm({...form,confirmed_control:e.target.checked})}/> Je contrôle ce numéro et je l’utilise uniquement pour les tests.</label>
+      <button disabled={busy || !form.confirmed_control}>{busy?'Création…':'Créer ou activer le compte de test'}</button>
+      {notice && <p role="status">{notice}</p>}{failure && <p className="error" role="alert">{failure}</p>}
+    </form>}
     <h2>Clients</h2>
     <input aria-label="Rechercher un client" placeholder="Rechercher par nom, téléphone ou e-mail" value={filter} onChange={(e) => setFilter(e.target.value)} />
     {clients.error && <p className="error">{clients.error}</p>}
     <Table head={['Nom', 'Téléphone', 'E-mail', 'Inscription', 'Compte']}>
       {rows?.map((c) => <tr key={c.id}><td>{c.full_name}</td><td><a href={`tel:${c.phone}`}>{c.phone}</a></td><td>{c.email || '—'}</td>
-        <td>{new Date(c.created_at).toLocaleDateString('fr-FR')}</td><td>{c.active ? 'Actif' : 'Désactivé'}</td></tr>)}
+        <td>{new Date(c.created_at).toLocaleDateString('fr-FR')}</td><td>{!c.active ? 'Désactivé' : c.verified ? 'Actif' : 'En attente de vérification'}</td></tr>)}
     </Table>
     {clients.data && !rows?.length && <p>Aucun client ne correspond à cette recherche.</p>}
   </>;
