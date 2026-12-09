@@ -30,3 +30,7 @@ Les JWT expirent après 24 heures et les anciens JWT sont invalidés à la mise 
 ## 5. Production
 
 Prévoir une base durable et des sauvegardes testées, une instance adaptée, une revue de sécurité, HTTPS et les clés marchandes de paiement. Ne pas activer Wave avant validation du compte marchand et du webhook. Aucune commande réelle ni SMS payant ne doit être envoyé lors des tests sans accord.
+
+## Catalogue sur une base existante
+
+Ne pas créer un deuxième Blueprint si gaz-api, gaz-web et gaz-db existent déjà. Utiliser les services existants et conserver leurs variables. Après validation des tests et déploiement de la branche fusionnée, ouvrir l'administration > Produits et zones > Synchroniser le catalogue. La confirmation ajoute seulement les références manquantes, conserve les prix, stocks, identifiants et historiques, et désactive BAAO sans supprimer ses données. Les alias SIMAM/SIMAM Gaz sont reconnus. Les doublons existants sont signalés et restent à vérifier. Les produits ajoutés sont à stock zéro et les tarifs initiaux doivent être validés. La synchronisation est répétable sans réinsérer les références. Les entrées de stock se font uniquement à partir de quantités réellement reçues.

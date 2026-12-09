@@ -66,10 +66,12 @@ function Glyph({ name, size = 26 }) {
   return <svg {...common}>{paths[name]}</svg>;
 }
 
-function Bottle({ small = false, brand = '', weight }) {
+function Bottle({ small = false, brand = '', weight, photoUrl }) {
+  const [failed, setFailed] = useState('');
   const profile = getBrandProfile(brand);
-  const photo = getBottlePhoto(brand, weight);
-  if (photo) return <span className={`bottle-photo${small ? ' small' : ''}`}><img src={photo} alt={`Visuel produit ${profile.label} ${weight} kg`} loading="lazy" /></span>;
+  const custom = typeof photoUrl === 'string' && /^https:\/\//i.test(photoUrl) && failed !== photoUrl ? photoUrl : null;
+  const photo = custom || getBottlePhoto(brand, weight);
+  if (photo) return <span className={`bottle-photo${small ? ' small' : ''}`}><img src={photo} alt={`Visuel produit ${profile.label} ${weight} kg`} loading="lazy" onError={() => { if (custom) setFailed(custom); }} /></span>;
   return <svg className={`bottle-icon${small ? ' small' : ''}`} viewBox="0 0 110 180" role="img" aria-label={`Bouteille de gaz ${profile.label}, couleur ${profile.colorName}`}>
     <rect x="28" y="7" width="54" height="34" rx="10" fill={profile.base}/><rect x="37" y="16" width="36" height="17" rx="3" fill="white"/><rect x="46" y="23" width="18" height="14" fill="#c69120"/>
     <path d="M24 46c0-11 8-18 19-18h24c11 0 19 7 19 18v9c9 8 14 18 14 31v46c0 20-13 34-32 34H42c-19 0-32-14-32-34V86c0-13 5-23 14-31Z" fill={profile.color} stroke={profile.outline} strokeWidth="2"/>
@@ -227,7 +229,7 @@ export default function Shop({ user, askLogin }) {
       if (!variants.length) return null;
       const selected = variants.find((item) => item.cartKey === selectedBrands[weight]) || variants.find((item) => getBrandProfile(item.brand).label === 'Shell Gaz') || variants[0];
       return <article className="home-product-card" key={weight}>
-        <div className="home-product-head"><span className="home-bottle-wrap"><Bottle small brand={selected.brand} weight={weight} /></span><div><span className="home-product-overline">FORMAT {weight} KG</span><h3>Gaz {selected.brand || 'butane'} {weight} kg</h3><p>{getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · couleur indicative`} · {weight === 6 ? 'petit format' : 'format familial'}</p></div></div>
+        <div className="home-product-head"><span className="home-bottle-wrap"><Bottle small brand={selected.brand} weight={weight} photoUrl={selected.photo_url} /></span><div><span className="home-product-overline">FORMAT {weight} KG</span><h3>Gaz {selected.brand || 'butane'} {weight} kg</h3><p>{getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · couleur indicative`} · {weight === 6 ? 'petit format' : 'format familial'}</p></div></div>
         <label className="home-brand-select">Marque<select value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>{variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(new RegExp(`\\s+${weight} kg$`, 'i'), '')}</option>)}</select></label>
         <div className="home-product-bottom"><div><small>{selected.in_stock === false ? 'Indisponible' : (getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · indicatif`)}</small><strong>{fcfa(selected.price)}</strong></div><button disabled={selected.in_stock === false} onClick={() => { addToCart(selected.cartKey); go('panier'); }}>{selected.in_stock === false ? 'Rupture' : 'Choisir'} <span>→</span></button></div>
       </article>;
@@ -257,7 +259,7 @@ export default function Shop({ user, askLogin }) {
       if (!variants.length) return null;
       const selected = variants.find((product) => product.cartKey === selectedBrands[weight]) || variants.find((product) => getBrandProfile(product.brand).label === 'Shell Gaz') || variants[0];
       return <article className="product-card" key={weight}>
-        <Bottle brand={selected.brand} weight={weight}/><div className="product-info"><h2>Gaz {selected.brand || 'butane'} {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
+        <Bottle brand={selected.brand} weight={weight} photoUrl={selected.photo_url}/><div className="product-info"><h2>Gaz {selected.brand || 'butane'} {weight} kg</h2><p>{weight === 6 ? 'Format pratique pour les petits foyers.' : 'Format familial et professionnel.'}</p>
           <p className="catalog-color-note">{getBottlePhoto(selected.brand, weight) ? 'Visuel produit publié par la marque.' : <><i style={{ backgroundColor: getBrandProfile(selected.brand).color }} /> Couleur indicative : {getBrandProfile(selected.brand).colorName}</>}</p>
           <label className="brand-picker-label" htmlFor={`brand-${weight}`}>Marque</label>
           <select id={`brand-${weight}`} className="brand-picker" value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>
@@ -284,7 +286,7 @@ export default function Shop({ user, askLogin }) {
   const Cart = () => <>
     <PageHeader title="Mon panier" onBack={() => go('catalogue')}/>
     {!items.length ? <div className="empty-state"><span>🛒</span><h2>Ton panier est vide</h2><p>Choisis une bouteille dans le catalogue pour commencer.</p><button className="primary-cta" onClick={() => go('catalogue')}>Voir le catalogue</button></div> : <>
-      <div className="cart-list">{cartLines.map(({ key, product, quantity: count }) => <article className="cart-row" key={key}><Bottle small brand={product.brand} weight={product.weight_kg}/><div className="cart-product"><b>{product.name}</b><small className="cart-color-note">{getBottlePhoto(product.brand, product.weight_kg) ? 'Visuel produit de la marque' : `Couleur indicative : ${getBrandProfile(product.brand).colorName}`}</small><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(key, -1)}>−</button><b>{count}</b><button aria-label="Ajouter un article" onClick={() => qty(key, 1)}>+</button></div></article>)}</div>
+      <div className="cart-list">{cartLines.map(({ key, product, quantity: count }) => <article className="cart-row" key={key}><Bottle small brand={product.brand} weight={product.weight_kg} photoUrl={product.photo_url}/><div className="cart-product"><b>{product.name}</b><small className="cart-color-note">{getBottlePhoto(product.brand, product.weight_kg) ? 'Visuel produit de la marque' : `Couleur indicative : ${getBrandProfile(product.brand).colorName}`}</small><strong>{fcfa(product.price)}</strong></div><div className="quantity-control"><button aria-label="Retirer un article" onClick={() => qty(key, -1)}>−</button><b>{count}</b><button aria-label="Ajouter un article" onClick={() => qty(key, 1)}>+</button></div></article>)}</div>
       <div className="promo-card"><input placeholder="Code promo" value={promo} onChange={(event) => setPromo(event.target.value)}/><button className="navy-button" onClick={() => setMessage(promo ? 'Ce code promo sera vérifié à la connexion.' : 'Entre un code promo.')}>Appliquer</button></div>
       <DeliveryEstimate/>
       <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>{deliveryQuote ? `Livraison (${deliveryQuote.distance_km} km)` : 'Livraison (minimum)'}</span><b>{fcfa(deliveryFee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>

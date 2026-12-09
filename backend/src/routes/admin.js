@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { route, fail, audit, PERMISSIONS, passwordSchema } from '../http.js';
 import { changeStatus, moveStock } from '../services/orders.js';
+import { syncCatalog } from '../services/catalog.js';
 import { notifyOrderStatus } from '../services/notify.js';
 
 const int = z.number().int().min(0);
@@ -71,7 +72,15 @@ export default function adminRoutes({ db, authenticate, notifier }) {
     res.status(201).json(created);
   }));
 
-  list('/products', 'dashboard', 'SELECT * FROM products ORDER BY weight_kg');
+  list('/products', 'dashboard', 'SELECT p.*, s.full_available FROM products p LEFT JOIN stock s ON s.product_id=p.id ORDER BY p.weight_kg,p.name');
+  r.post('/products/sync', can('catalog'), route(async (req, res) => {
+    const result = await db.tx(async c => {
+      const summary = await syncCatalog(c);
+      await audit(c, req.user.id, 'synchronisation_catalogue', JSON.stringify(summary));
+      return summary;
+    });
+    res.json(result);
+  }));
   const product = z.object({
     name: z.string().min(2), brand: z.string().min(2).nullish(), weight_kg: z.number().int().positive(), price: int,
     description: z.string().nullish(), photo_url: z.string().url().nullish(), active: z.boolean().default(true),

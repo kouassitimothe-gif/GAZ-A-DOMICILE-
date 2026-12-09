@@ -133,3 +133,29 @@ test('réinscription trop rapide ne remplace pas le mot de passe', async () => {
   await ok(api.post('/api/auth/login').send({ phone, password: payload.password }));
   await ok(api.post('/api/auth/login').send({ phone, password: 'secret-change' }), 401);
 });
+
+test('synchronisation catalogue : droits, anciens prix et stocks, alias et répétition', async () => {
+  const login = await ok(api.post('/api/auth/login').send({ phone: '0701020304', password: 'nouveau-secret-123' }));
+  await ok(api.post('/api/admin/products/sync').set('Authorization', 'Bearer ' + login.token), 403);
+  const { rows: [shell] } = await db.query("SELECT id FROM products WHERE brand='Shell Gaz' AND weight_kg=6");
+  const { rows: [simam] } = await db.query("SELECT id FROM products WHERE brand='SIMAM Gaz' AND weight_kg=6");
+  await db.query('UPDATE products SET price=2777 WHERE id=$1', [shell.id]);
+  await db.query("UPDATE products SET brand='SIMAM' WHERE id=$1", [simam.id]);
+  // Retirer une référence neuve non utilisée pour simuler une ancienne base.
+  const { rows: [missing] } = await db.query("SELECT id FROM products WHERE brand='Kama Gaz' AND weight_kg=12");
+  await db.query('DELETE FROM stock WHERE product_id=$1', [missing.id]);
+  await db.query('DELETE FROM products WHERE id=$1', [missing.id]);
+  const { rows: [legacy] } = await db.query("INSERT INTO products (brand,name,weight_kg,price) VALUES ('BAAO Energy','Ancienne bouteille',6,2500) RETURNING id");
+  await db.query('INSERT INTO stock (product_id,full_available) VALUES ($1,3)', [legacy.id]);
+  const beforeStock = await stockOf(shell.id);
+  const result = await ok(as('admin', 'post', '/api/admin/products/sync'));
+  assert.equal(result.added, 1);
+  assert.equal(result.preserved, 19);
+  assert.equal(result.deactivated, 1);
+  assert.equal(result.duplicates, 0);
+  assert.deepEqual(await stockOf(shell.id), beforeStock);
+  assert.equal((await db.query('SELECT price FROM products WHERE id=$1', [shell.id])).rows[0].price, 2777);
+  assert.equal((await stockOf(legacy.id)).full_available, 3);
+  assert.equal((await db.query('SELECT active FROM products WHERE id=$1', [legacy.id])).rows[0].active, false);
+  assert.equal((await ok(as('admin', 'post', '/api/admin/products/sync'))).added, 0);
+});
