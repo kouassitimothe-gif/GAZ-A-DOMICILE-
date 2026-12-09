@@ -36,4 +36,17 @@ function App() {
       : <Shop key={user?.id ?? 'guest'} user={user} askLogin={askLogin} onLogout={logout} />
   );
 }
-createRoot(document.getElementById('root')).render(<App />);
+class AppErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error, info) { console.error('Erreur d’affichage GAZ À DOMICILE', error, info); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <main className="auth-page"><section className="card auth-form" role="alert">
+      <h2>GAZ À DOMICILE</h2><p>Une erreur d’affichage est survenue. Rechargez l’application pour réessayer.</p>
+      <button type="button" className="primary-cta" onClick={() => window.location.reload()}>Recharger l’application</button>
+      <button type="button" className="account-button" onClick={() => { setToken(null); window.location.replace(window.location.pathname); }}>Revenir à l’accueil et se reconnecter</button>
+    </section></main>;
+  }
+}
+createRoot(document.getElementById('root')).render(<AppErrorBoundary><App /></AppErrorBoundary>);

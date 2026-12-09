@@ -10,6 +10,7 @@ export function useData(path) {
     setLoading(true);
     return api(path).then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message)).finally(() => setLoading(false));
   }, [path]);
-  useEffect(reload, [reload]);
+  // React effects must return nothing or a cleanup function, never a Promise.
+  useEffect(() => { void reload(); }, [reload]);
   return { data, error, reload, loading };
 }
