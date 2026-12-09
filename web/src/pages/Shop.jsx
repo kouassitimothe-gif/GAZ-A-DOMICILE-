@@ -182,7 +182,7 @@ export default function Shop({ user, askLogin, onLogout }) {
   const total = subtotal + (quantity ? deliveryFee : 0);
   const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
   const addToCart = (id) => { const p = catalog.find(p => p.cartKey === id); if (!p?.product_id || !p.in_stock || demoMode) { setMessage('Cette référence est indisponible.'); return; } qty(id, 1); setMessage(''); };
-  const go = (next) => { setPage(next); setMessage(''); setSimulation(null); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const go = (next) => { setPage(next); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const contactSupport = (channel) => {
     if (!SUPPORT_PHONE) { setMessage('Le numéro de contact GAZ À DOMICILE sera ajouté ici.'); return; }
     if (channel === 'phone') window.location.href = `tel:+${SUPPORT_PHONE}`;
@@ -222,7 +222,15 @@ export default function Shop({ user, askLogin, onLogout }) {
     if (simulatedPayment) {
       if (!deliveryQuote || cartLines.some(line => !line.product.in_stock)) { setMessage('Vérifie le tarif de livraison et la disponibilité des bouteilles.'); return; }
       // Démonstration locale exclusivement : aucun appel de création de commande, de paiement ou de webhook.
-      setMessage(''); setSimulation({ method: selectedPayment, amount: total }); return;
+      setSimulation({
+        id: 'TEST-' + Date.now().toString(36).toUpperCase(),
+        method: selectedPayment, amount: total, step: 0,
+        products: cartLines.map(line => ({name:line.product.name, quantity:line.quantity, price:line.product.price})),
+        address: realAddress ? realAddress.commune + ', ' + realAddress.quartier : 'Adresse de démonstration',
+        destination: realAddress ? {latitude:realAddress.latitude,longitude:realAddress.longitude} : null,
+        fee: deliveryFee,
+      });
+      go('suivi-test'); return;
     }
     if (demoMode) { setMessage('Aperçu uniquement : aucun paiement ni commande réelle ne sera effectué.'); return; }
     if (!user) { askLogin(); return; }
@@ -328,7 +336,7 @@ export default function Shop({ user, askLogin, onLogout }) {
 
   const Payment = () => <>
     <PageHeader title="Paiement" onBack={() => go('panier')}/><h2 className="section-title">Choisissez votre moyen de paiement</h2>
-    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} disabled={busy} aria-pressed={selectedPayment === id} className={`payment-option${selectedPayment === id ? ' selected' : ''}`} onClick={() => { setPayment(id); setSimulation(null); setMessage(''); }}>
+    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} disabled={busy} aria-pressed={selectedPayment === id} className={`payment-option${selectedPayment === id ? ' selected' : ''}`} onClick={() => { setPayment(id); setMessage(''); }}>
       {logo ? <img className={`payment-logo payment-logo-${id}`} src={`${import.meta.env.BASE_URL}payment-logos/${logo}`} alt=""/> : <Glyph name="cash" size={28}/>}
       <b>{name}</b>{!available.includes(id) && <small className="payment-test-label">Mode test</small>}<span className="radio-dot" aria-hidden="true">{selectedPayment === id ? '●' : ''}</span>
     </button>)}</div>
@@ -336,17 +344,37 @@ export default function Shop({ user, askLogin, onLogout }) {
     <div className="totals-card payment-total"><div><span>{deliveryQuote ? `Livraison · ${deliveryQuote.distance_km} km` : 'Livraison · minimum'}</span><b>{fcfa(deliveryFee)}</b></div><div className="grand-total"><b>{simulatedPayment ? 'Montant simulé' : 'Total à payer'}</b><strong>{fcfa(total)}</strong></div></div>
     {simulatedPayment && <p className="notice">Mode test : aucun débit, aucune commande réelle, aucun mouvement de stock. Ce moyen de paiement n’est pas encore connecté à son opérateur.</p>}
     {demoMode && !simulatedPayment && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
-    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? (simulatedPayment ? `Simuler le paiement · ${fcfa(total)}` : selectedPayment === 'especes' ? 'Commander · paiement à la livraison' : `Payer ${fcfa(total)}`) : 'Calculez la livraison pour continuer'}</button>
-    {simulation && simulatedPayment && <section className="payment-test-result" role="status"><h2>✓ Simulation terminée</h2><p>{PAYMENTS[simulation.method]} · {fcfa(simulation.amount)}</p><p>Aucun paiement effectué. Aucune commande créée. Le panier reste disponible pour refaire un test.</p><button type="button" className="account-button" onClick={()=>setSimulation(null)}>Refaire un test</button></section>}
+    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? (simulatedPayment ? `Valider le paiement test · ${fcfa(total)}` : selectedPayment === 'especes' ? 'Commander · paiement à la livraison' : `Payer ${fcfa(total)}`) : 'Calculez la livraison pour continuer'}</button>
+    {simulation && <button type="button" className="account-button" onClick={()=>go('suivi-test')}>Voir la dernière commande de test</button>}
     {message && <p className="notice" role="status">{message}</p>}
   </>;
 
-  const Tracking = () => {
-    const order = orders.data?.[0];
-    if (!user || !order) return <><PageHeader title="Suivi des commandes" onBack={() => go('home')}/><div className="empty-state"><h2>{orders.error ? 'Suivi indisponible' : !user ? 'Connecte-toi pour suivre tes commandes' : 'Aucune commande à afficher'}</h2>{!user && <button className="primary-cta" onClick={askLogin}>Se connecter</button>}{user && <button className="account-button" onClick={orders.reload}>Actualiser</button>}</div></>;
-    return <><PageHeader title={'Commande n°' + order.id} onBack={() => go('home')}/><section className="card customer-address"><h2>{STATUS[order.status] || order.status}</h2><p>Total : {fcfa(order.total)}</p><p>Paiement : {order.payment_status}</p><GoogleDeliveryMap destination={{latitude:order.latitude,longitude:order.longitude}} title="Destination de la commande"/><p>La carte indique l’adresse de livraison, pas la position en direct du livreur.</p><button className="account-button" onClick={orders.reload}>Actualiser le suivi</button>{order.status !== 'annulee' && order.status !== 'livree' && <div className="receipt-code"><span>Code de réception à donner uniquement lors de la livraison</span><strong>{order.delivery_code}</strong></div>}{order.items?.map(item => <p key={item.product_id}>{item.quantity} × {item.name}</p>)}</section></>;
+  const TestTracking = () => {
+    if (!simulation) return <><PageHeader title="Suivi de test" onBack={()=>go('paiement')}/><p className="notice">Aucune simulation en cours.</p></>;
+    const steps = ['Paiement validé (simulé)', 'Commande reçue', 'Commande confirmée', 'En préparation', 'Livreur affecté', 'En cours de livraison', 'Livraison terminée'];
+    return <><PageHeader title="Suivi de commande test" onBack={()=>go('paiement')}/>
+      <section className="card test-tracking">
+        <p className="payment-test-label">DÉMONSTRATION — AUCUN DÉBIT RÉEL</p>
+        <h2>{steps[simulation.step]}</h2><p>Commande fictive {simulation.id}</p>
+        <div className="test-payment-summary"><b>{PAYMENTS[simulation.method]}</b><strong>{fcfa(simulation.amount)}</strong><span>Paiement simulé réussi</span></div>
+        <p>Livraison : {simulation.address} · {fcfa(simulation.fee)}</p>
+        {simulation.products.map((p,i)=><p key={i}>{p.quantity} × {p.name} — {fcfa(p.quantity*p.price)}</p>)}
+        <ol className="test-tracking-steps">{steps.map((label,i)=><li key={label} className={i<simulation.step?'done':i===simulation.step?'current':'pending'}><span aria-hidden="true">{i<simulation.step?'✓':i+1}</span><b>{label}</b><small>{i<simulation.step?'Terminé':i===simulation.step?'Étape actuelle':'À venir'}</small></li>)}</ol>
+        {simulation.step<steps.length-1 ? <button type="button" className="primary-cta" onClick={()=>setSimulation(old=>({...old,step:Math.min(old.step+1,steps.length-1)}))}>Simuler l’étape suivante</button> : <p role="status">Parcours de démonstration terminé.</p>}
+        {simulation.destination && <GoogleDeliveryMap destination={simulation.destination} title="Adresse choisie pour le test"/>}
+        <p className="notice">Les statuts sont simulés manuellement. Aucun livreur n’est affecté et aucune position en direct n’est affichée. Aucun stock, revenu ou abonnement n’est modifié.</p>
+        <button type="button" className="account-button" onClick={()=>go('suivi')}>Voir mes vraies commandes</button>
+        <button type="button" className="account-button" onClick={()=>{setSimulation(null);go('paiement');}}>Recommencer le test</button>
+      </section></>;
   };
 
-  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/>, adresse: <AddressForm zones={zones.data || []} addresses={addresses.data || []} selected={realAddress?.id} onBack={() => go('home')} onSelect={id => { setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} onSaved={id => { addresses.reload(); setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} /> };
-  return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page} onNavigate={go} count={quantity}/></div>;
+  const Tracking = () => {
+    const order = orders.data?.[0];
+    if (simulation && !order) return <><PageHeader title="Suivi des commandes" onBack={()=>go('home')}/><p className="notice">Une commande de démonstration est disponible.</p><button className="primary-cta" onClick={()=>go('suivi-test')}>Voir le suivi de test</button><p>Aucune commande réelle à afficher.</p></>;
+    if (!user || !order) return <><PageHeader title="Suivi des commandes" onBack={() => go('home')}/><div className="empty-state"><h2>{orders.error ? 'Suivi indisponible' : !user ? 'Connecte-toi pour suivre tes commandes' : 'Aucune commande à afficher'}</h2>{!user && <button className="primary-cta" onClick={askLogin}>Se connecter</button>}{user && <button className="account-button" onClick={orders.reload}>Actualiser</button>}</div></>;
+    return <><PageHeader title={'Commande n°' + order.id} onBack={() => go('home')}/><section className="card customer-address">{simulation && <button type="button" className="account-button" onClick={()=>go('suivi-test')}>Voir le suivi de test</button>}<h2>{STATUS[order.status] || order.status}</h2><p>Total : {fcfa(order.total)}</p><p>Paiement : {order.payment_status}</p><GoogleDeliveryMap destination={{latitude:order.latitude,longitude:order.longitude}} title="Destination de la commande"/><p>La carte indique l’adresse de livraison, pas la position en direct du livreur.</p><button className="account-button" onClick={orders.reload}>Actualiser le suivi</button>{order.status !== 'annulee' && order.status !== 'livree' && <div className="receipt-code"><span>Code de réception à donner uniquement lors de la livraison</span><strong>{order.delivery_code}</strong></div>}{order.items?.map(item => <p key={item.product_id}>{item.quantity} × {item.name}</p>)}</section></>;
+  };
+
+  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/>, 'suivi-test': <TestTracking/>, adresse: <AddressForm zones={zones.data || []} addresses={addresses.data || []} selected={realAddress?.id} onBack={() => go('home')} onSelect={id => { setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} onSaved={id => { addresses.reload(); setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} /> };
+  return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page==='suivi-test'?'suivi':page} onNavigate={go} count={quantity}/></div>;
 }
