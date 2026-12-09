@@ -694,3 +694,7 @@ body, button, input, select, textarea { font-weight:700; }
 @media (max-width:480px) {
   .admin-kpis,.depot-kpis { grid-template-columns:1fr; }
 }
+
+.payment-option .payment-test-label { color:#765400; background:#fff1c9; border-radius:8px; padding:4px 7px; text-align:center; }
+.payment-test-result { margin:14px 0; padding:16px; border:1px solid #dce3f1; border-radius:14px; background:#fff; color:var(--navy); overflow-wrap:anywhere; }
+.payment-test-result h2 { margin:0 0 8px; }

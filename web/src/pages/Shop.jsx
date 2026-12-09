@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, fcfa, STATUS } from '../lib/api.js';
+import { api, fcfa, STATUS, PAYMENTS } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 import SatelliteTrackingMap from '../components/SatelliteTrackingMap.jsx';
 
@@ -133,6 +133,7 @@ export default function Shop({ user, askLogin, onLogout }) {
   const [cart, setCart] = useState({});
   const [page, setPage] = useState('home');
   const [payment, setPayment] = useState('especes');
+  const [simulation, setSimulation] = useState(null);
   const [addressId, setAddressId] = useState(null);
   const [selectedBrands, setSelectedBrands] = useState({});
   const [promo, setPromo] = useState('');
@@ -164,7 +165,8 @@ export default function Shop({ user, askLogin, onLogout }) {
   const realAddress = addresses.data?.find(a => a.id === addressId) || addresses.data?.[0];
   const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 500 };
   const available = paymentMethods.data?.available_methods || ['especes'];
-  const selectedPayment = available.includes(payment) ? payment : 'especes';
+  const selectedPayment = payment;
+  const simulatedPayment = selectedPayment !== 'especes' && !available.includes(selectedPayment);
   const cartLines = Object.entries(cart).filter(([, count]) => count > 0).map(([key, count]) => {
     const product = catalog.find((item) => item.cartKey === key);
     return product?.product_id ? { key, product, quantity: count } : null;
@@ -179,7 +181,7 @@ export default function Shop({ user, askLogin, onLogout }) {
   const total = subtotal + (quantity ? deliveryFee : 0);
   const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
   const addToCart = (id) => { const p = catalog.find(p => p.cartKey === id); if (!p?.product_id || !p.in_stock || demoMode) { setMessage('Cette référence est indisponible.'); return; } qty(id, 1); setMessage(''); };
-  const go = (next) => { setPage(next); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const go = (next) => { setPage(next); setMessage(''); setSimulation(null); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const contactSupport = (channel) => {
     if (!SUPPORT_PHONE) { setMessage('Le numéro de contact GAZ À DOMICILE sera ajouté ici.'); return; }
     if (channel === 'phone') window.location.href = `tel:+${SUPPORT_PHONE}`;
@@ -216,6 +218,11 @@ export default function Shop({ user, askLogin, onLogout }) {
 
   const placeOrder = async () => {
     if (!items.length) return;
+    if (simulatedPayment) {
+      if (!deliveryQuote || cartLines.some(line => !line.product.in_stock)) { setMessage('Vérifie le tarif de livraison et la disponibilité des bouteilles.'); return; }
+      // Démonstration locale exclusivement : aucun appel de création de commande, de paiement ou de webhook.
+      setMessage(''); setSimulation({ method: selectedPayment, amount: total }); return;
+    }
     if (demoMode) { setMessage('Aperçu uniquement : aucun paiement ni commande réelle ne sera effectué.'); return; }
     if (!user) { askLogin(); return; }
     if (!realAddress || realAddress.latitude == null || realAddress.longitude == null) { go('adresse'); return; }
@@ -319,14 +326,16 @@ export default function Shop({ user, askLogin, onLogout }) {
 
   const Payment = () => <>
     <PageHeader title="Paiement" onBack={() => go('panier')}/><h2 className="section-title">Choisissez votre moyen de paiement</h2>
-    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} disabled={!available.includes(id)} aria-pressed={selectedPayment === id} className={`payment-option${selectedPayment === id ? ' selected' : ''}`} onClick={() => setPayment(id)}>
+    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} disabled={busy} aria-pressed={selectedPayment === id} className={`payment-option${selectedPayment === id ? ' selected' : ''}`} onClick={() => { setPayment(id); setSimulation(null); setMessage(''); }}>
       {logo ? <img className={`payment-logo payment-logo-${id}`} src={`${import.meta.env.BASE_URL}payment-logos/${logo}`} alt=""/> : <Glyph name="cash" size={28}/>}
-      <b>{name}</b>{!available.includes(id) && <small>Non disponible</small>}<span className="radio-dot" aria-hidden="true">{selectedPayment === id ? '●' : ''}</span>
+      <b>{name}</b>{!available.includes(id) && <small className="payment-test-label">Mode test</small>}<span className="radio-dot" aria-hidden="true">{selectedPayment === id ? '●' : ''}</span>
     </button>)}</div>
     <DeliveryEstimate/>
-    <div className="totals-card payment-total"><div><span>{deliveryQuote ? `Livraison · ${deliveryQuote.distance_km} km` : 'Livraison · minimum'}</span><b>{fcfa(deliveryFee)}</b></div><div className="grand-total"><b>Total à payer</b><strong>{fcfa(total)}</strong></div></div>
-    {demoMode && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
-    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? (selectedPayment === 'especes' ? 'Commander · paiement à la livraison' : `Payer ${fcfa(total)}`) : 'Calculez la livraison pour continuer'}</button>
+    <div className="totals-card payment-total"><div><span>{deliveryQuote ? `Livraison · ${deliveryQuote.distance_km} km` : 'Livraison · minimum'}</span><b>{fcfa(deliveryFee)}</b></div><div className="grand-total"><b>{simulatedPayment ? 'Montant simulé' : 'Total à payer'}</b><strong>{fcfa(total)}</strong></div></div>
+    {simulatedPayment && <p className="notice">Mode test : aucun débit, aucune commande réelle, aucun mouvement de stock. Ce moyen de paiement n’est pas encore connecté à son opérateur.</p>}
+    {demoMode && !simulatedPayment && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
+    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? (simulatedPayment ? `Simuler le paiement · ${fcfa(total)}` : selectedPayment === 'especes' ? 'Commander · paiement à la livraison' : `Payer ${fcfa(total)}`) : 'Calculez la livraison pour continuer'}</button>
+    {simulation && simulatedPayment && <section className="payment-test-result" role="status"><h2>✓ Simulation terminée</h2><p>{PAYMENTS[simulation.method]} · {fcfa(simulation.amount)}</p><p>Aucun paiement effectué. Aucune commande créée. Le panier reste disponible pour refaire un test.</p><button type="button" className="account-button" onClick={()=>setSimulation(null)}>Refaire un test</button></section>}
     {message && <p className="notice" role="status">{message}</p>}
   </>;
 
