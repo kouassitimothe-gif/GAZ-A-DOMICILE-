@@ -18,7 +18,9 @@ button:disabled { cursor:not-allowed; opacity:.55; }
 .home-wordmark small { margin-top:1px; color:var(--muted); font-size:9px; }
 .account-button { flex:none; min-height:31px; padding:6px 8px; border:1px solid #b9c9ea; border-radius:9px; background:#fff; color:var(--navy); font-size:10px; font-weight:750; }
 .brand-hero { display:block; width:100%; aspect-ratio:1.6/1; object-fit:cover; object-position:center 52%; border-radius:17px; background:#dce6f8; box-shadow:0 8px 20px #12347412; }
-.home-title { margin:12px 0 8px; color:var(--navy); font-size:clamp(20px,5.7vw,27px); font-weight:850; line-height:1.08; letter-spacing:-.035em; }
+/* Titre d’accueil : typographie publicitaire forte, adaptée à la largeur du mobile. */
+.home-title { margin:18px 0 14px; color:var(--navy); font-family:Inter, ui-sans-serif, system-ui, sans-serif; font-size:clamp(30px,8.6vw,46px); font-weight:900; line-height:1.02; letter-spacing:-.045em; text-transform:uppercase; text-align:center; text-wrap:balance; overflow-wrap:break-word; }
+@media (max-width:350px) { .home-title { font-size:28px; } }
 .delivery-hours { margin:0 0 8px; color:var(--red); font-size:12px; font-weight:700; }
 .delivery-pricing-note { margin:-3px 0 8px; color:var(--blue); font-size:11px; font-weight:750; }
 .offline-notice { margin:0 0 8px; padding:9px 11px; border-radius:10px; background:#fff0c7; color:#71540a; font-size:10px; line-height:1.35; }
