@@ -8,10 +8,21 @@ import { notifyOrderStatus } from '../services/notify.js';
 
 const int = z.number().int().min(0);
 
-export default function adminRoutes({ db, authenticate, notifier }) {
+export default function adminRoutes({ db, authenticate, notifier, paymentGateway }) {
   const r = Router();
   const can = (p) => authenticate(...PERMISSIONS[p]);
   const list = (path, perm, sql) => r.get(path, can(perm), route(async (req, res) => res.json((await db.query(sql)).rows)));
+
+  r.get('/setup', can('catalog'), route(async (req, res) => {
+    const { rows: [counts] } = await db.query(`SELECT
+      (SELECT count(*)::int FROM products WHERE active) AS products,
+      (SELECT COALESCE(sum(s.full_available),0)::int FROM stock s JOIN products p ON p.id=s.product_id WHERE p.active) AS available_stock,
+      (SELECT count(*)::int FROM zones WHERE active) AS zones,
+      (SELECT count(*)::int FROM users WHERE role='livreur' AND active AND verified) AS drivers,
+      (SELECT count(*)::int FROM users WHERE role='client' AND active AND verified) AS clients,
+      (SELECT count(*)::int FROM orders WHERE status='livree') AS delivered`);
+    res.json({ ...counts, sms_configured: notifier?.smsConfigured === true, mobile_payments: ['wave','orange_money'].filter(m => paymentGateway?.supports(m)) });
+  }));
 
   r.get('/dashboard', can('dashboard'), route(async (req, res) => {
     const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

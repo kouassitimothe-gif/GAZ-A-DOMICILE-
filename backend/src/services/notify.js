@@ -1,6 +1,7 @@
 /** Point unique d'envoi. À brancher sur un fournisseur SMS / Firebase / WhatsApp. */
 export function consoleNotifier() {
   return {
+    smsConfigured: false,
     async send(phone, message) {
       if (process.env.NODE_ENV !== 'development')
         throw new Error('Aucun fournisseur SMS configuré (src/services/notify.js)');
@@ -17,6 +18,7 @@ export function createNotifier(env = process.env) {
   if (!/^AC[0-9a-f]{32}$/i.test(account) || !/^MG[0-9a-f]{32}$/i.test(service))
     throw new Error('Identifiants Twilio invalides');
   return {
+    smsConfigured: true,
     async send(phone, message) {
       if (!/^0\d{9}$/.test(phone)) throw new Error('Numéro SMS invalide');
       const response = await fetch('https://api.twilio.com/2010-04-01/Accounts/' + account + '/Messages.json', {

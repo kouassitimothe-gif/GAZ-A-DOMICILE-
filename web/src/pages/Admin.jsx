@@ -14,16 +14,32 @@ const TABS = [
   ['Incidents', Incidents, ['resp_commandes', 'resp_livreurs', 'service_client', 'comptable']],
 ];
 
-export default function Admin({ role }) {
+export default function Admin({ role, onLogout }) {
   const tabs = TABS.filter(([, , roles]) => !roles || ADMINS.includes(role) || roles.includes(role));
   const [tab, setTab] = useState(0);
   const Page = tabs[tab][1];
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar"><div className="admin-brand">GAZ <span>À DOMICILE</span></div><nav>{tabs.map(([name], i) => <button key={name} className={i === tab ? 'selected' : ''} onClick={() => setTab(i)}>{name}</button>)}</nav></aside>
-      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1></div><Page /></main>
+      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>{ADMINS.includes(role) && tab === 0 && <SetupChecklist navigate={name => setTab(tabs.findIndex(t => t[0] === name))} />}<Page /></main>
     </div>
   );
+}
+
+function SetupChecklist({ navigate }) {
+  const { data, error, reload } = useData('/admin/setup');
+  if (!data) return error ? <p className="error">{error}</p> : null;
+  const steps = [
+    ['Catalogue : ' + data.products + ' références actives', 'Produits et zones'],
+    ['Stocks réels : ' + data.available_stock + ' bouteilles pleines', 'Stocks'],
+    ['Prix de vente : vérifier et valider les tarifs', 'Produits et zones'],
+    ['Zones : ' + data.zones + ' communes actives — vérifier les tarifs', 'Produits et zones'],
+    ['Livreurs : ' + data.drivers + ' comptes actifs', 'Livreurs'],
+    ['SMS : ' + (data.sms_configured ? 'configuré, test réel à effectuer' : 'non configuré'), null],
+    ['Commandes livrées : ' + data.delivered + ' — vérifier le parcours', 'Commandes'],
+    ['Mobile Money : ' + (data.mobile_payments.join(', ') || 'non configuré'), null],
+  ];
+  return <section className="card admin-catalog-tools"><h2>Préparation du lancement</h2><button className="alt" onClick={reload}>Actualiser</button><ol>{steps.map(([label, target]) => <li key={label}>{label} {target && <button type="button" className="alt" onClick={() => navigate(target)}>Ouvrir</button>}</li>)}</ol></section>;
 }
 
 function Table({ head, children }) {

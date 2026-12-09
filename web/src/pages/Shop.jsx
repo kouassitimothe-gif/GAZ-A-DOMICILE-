@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, fcfa } from '../lib/api.js';
+import { api, fcfa, STATUS } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 import SatelliteTrackingMap from '../components/SatelliteTrackingMap.jsx';
 
@@ -97,14 +97,43 @@ function BottomNav({ page, onNavigate, count }) {
   </button>)}</nav>;
 }
 
-export default function Shop({ user, askLogin }) {
+function AddressForm({ zones, addresses, selected, onBack, onSelect, onSaved }) {
+  const [zone, setZone] = useState('');
+  const [quarter, setQuarter] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [coords, setCoords] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  function locate() {
+    if (!navigator.geolocation) { setError('GPS non disponible.'); return; }
+    setError(''); setBusy(true);
+    navigator.geolocation.getCurrentPosition(p => { setCoords({ latitude: p.coords.latitude, longitude: p.coords.longitude }); setBusy(false); }, () => { setError('Autorise la localisation GPS puis réessaie.'); setBusy(false); }, { enableHighAccuracy: true, timeout: 15000 });
+  }
+  async function save(e) {
+    e.preventDefault();
+    if (!coords || busy) return;
+    setBusy(true); setError('');
+    try { const result = await api('/me/addresses', { method: 'POST', body: { zone_id: Number(zone), quartier: quarter.trim(), landmark: landmark.trim(), ...coords } }); onSaved(result.id); }
+    catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  return <><PageHeader title="Mes adresses" onBack={onBack}/><section className="card customer-address">
+    <h2>Adresses enregistrées</h2>{addresses.map(a => <button type="button" className="account-button" key={a.id} disabled={a.latitude == null || a.longitude == null} onClick={() => onSelect(a.id)}>{a.id === selected ? '✓ ' : ''}{a.commune}, {a.quartier}{a.latitude == null || a.longitude == null ? ' — GPS manquant' : ''}</button>)}
+    <form onSubmit={save}><h2>Nouvelle adresse</h2><label>Commune<select required value={zone} onChange={e => setZone(e.target.value)}><option value="">Choisir</option>{zones.map(z => <option key={z.id} value={z.id}>{z.commune}</option>)}</select></label>
+    <label>Quartier<input required minLength="2" value={quarter} onChange={e => setQuarter(e.target.value)}/></label><label>Repère (facultatif)<input value={landmark} onChange={e => setLandmark(e.target.value)}/></label>
+    <button type="button" className="account-button" disabled={busy} onClick={locate}>{coords ? '✓ Position enregistrée — actualiser' : 'Utiliser ma position GPS'}</button><small>Position utilisée pour calculer le trajet de livraison.</small>
+    <button className="primary-cta" disabled={busy || !coords}>Enregistrer mon adresse</button>{error && <p role="alert">{error}</p>}</form></section></>;
+}
+
+export default function Shop({ user, askLogin, onLogout }) {
   const products = useData('/products');
   const paymentMethods = useData('/payments/methods');
+  const zones = useData('/zones');
   const addresses = useData(user ? '/me/addresses' : null);
   const orders = useData(user ? '/me/orders' : null);
   const [cart, setCart] = useState({});
   const [page, setPage] = useState('home');
-  const [payment, setPayment] = useState('wave');
+  const [payment, setPayment] = useState('especes');
+  const [addressId, setAddressId] = useState(null);
   const [selectedBrands, setSelectedBrands] = useState({});
   const [promo, setPromo] = useState('');
   const [message, setMessage] = useState('');
@@ -124,42 +153,32 @@ export default function Shop({ user, askLogin }) {
     await installPrompt.prompt();
     setInstallPrompt(null);
   };
-  const catalog = (() => {
-    if (!Array.isArray(products.data)) return DEMO_PRODUCTS.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) }));
-    const rows = products.data;
-    const normalized = [];
-    for (const weight of [6, 12]) {
-      const variants = rows.filter((product) => Number(product.weight_kg) === weight);
-      if (!variants.length) continue;
-      const branded = variants.filter((product) => isKnownBrand(product.brand));
-      if (branded.length) {
-        normalized.push(...branded.map((product) => ({ ...product, product_id: Number(product.id), cartKey: String(product.id) })));
-      } else {
-        normalized.push(...variants.filter((product) => !product.brand).map((product) => ({
-          ...product, product_id: Number(product.id), cartKey: String(product.id), brand: '',
-        })));
-      }
-    }
-    return normalized;
-  })();
   const demoMode = !Array.isArray(products.data) || Boolean(products.error);
-  const realAddress = addresses.data?.[0];
+  // Montrer toutes les marques, sans créer de fausses références commandables.
+  const catalog = DEMO_PRODUCTS.map(reference => {
+    const candidates = Array.isArray(products.data) ? products.data.filter(p => Number(p.weight_kg) === reference.weight_kg && isKnownBrand(p.brand) && getBrandProfile(p.brand).label === reference.brand) : [];
+    const product = candidates.find(p => p.in_stock) || candidates[0];
+    return product ? { ...product, brand: reference.brand, product_id: Number(product.id), cartKey: String(product.id) }
+      : { ...reference, product_id: null, cartKey: 'missing-' + reference.id, in_stock: false, unlisted: true };
+  });
+  const realAddress = addresses.data?.find(a => a.id === addressId) || addresses.data?.[0];
   const address = realAddress || { commune: 'Cocody', quartier: 'Angré', delivery_fee: 500 };
-  const available = paymentMethods.data?.available_methods || (demoMode ? PAYMENT_OPTIONS.map(({ id }) => id) : ['especes']);
+  const available = paymentMethods.data?.available_methods || ['especes'];
+  const selectedPayment = available.includes(payment) ? payment : 'especes';
   const cartLines = Object.entries(cart).filter(([, count]) => count > 0).map(([key, count]) => {
     const product = catalog.find((item) => item.cartKey === key);
-    return product ? { key, product, quantity: count } : null;
+    return product?.product_id ? { key, product, quantity: count } : null;
   }).filter(Boolean);
   const items = [...cartLines.reduce((grouped, line) => {
     grouped.set(line.product.product_id, (grouped.get(line.product.product_id) || 0) + line.quantity);
     return grouped;
   }, new Map())].map(([product_id, count]) => ({ product_id, quantity: count }));
-  const quantity = Object.values(cart).reduce((sum, n) => sum + n, 0);
+  const quantity = cartLines.reduce((sum, line) => sum + line.quantity, 0);
   const subtotal = cartLines.reduce((sum, line) => sum + line.quantity * line.product.price, 0);
   const deliveryFee = deliveryQuote?.delivery_fee ?? address.delivery_fee;
   const total = subtotal + (quantity ? deliveryFee : 0);
   const qty = (id, delta) => setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(50, (current[id] || 0) + delta)) }));
-  const addToCart = (id) => { qty(id, 1); setMessage(''); };
+  const addToCart = (id) => { const p = catalog.find(p => p.cartKey === id); if (!p?.product_id || !p.in_stock || demoMode) { setMessage('Cette référence est indisponible.'); return; } qty(id, 1); setMessage(''); };
   const go = (next) => { setPage(next); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const contactSupport = (channel) => {
     if (!SUPPORT_PHONE) { setMessage('Le numéro de contact GAZ À DOMICILE sera ajouté ici.'); return; }
@@ -174,6 +193,7 @@ export default function Shop({ user, askLogin }) {
         setDeliveryQuote(await api(`/me/delivery-quote?address_id=${realAddress.id}`));
         return;
       }
+      if (!demoMode && user) throw new Error('Enregistre une adresse avec sa position GPS avant de calculer la livraison.');
       if (!navigator.geolocation) throw new Error('La géolocalisation n’est pas disponible sur cet appareil.');
       const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
         enableHighAccuracy: true, timeout: 12000, maximumAge: 60000,
@@ -198,12 +218,14 @@ export default function Shop({ user, askLogin }) {
     if (!items.length) return;
     if (demoMode) { setMessage('Aperçu uniquement : aucun paiement ni commande réelle ne sera effectué.'); return; }
     if (!user) { askLogin(); return; }
-    if (!realAddress) { setMessage('Ajoute d’abord une adresse de livraison depuis ton compte.'); return; }
+    if (!realAddress || realAddress.latitude == null || realAddress.longitude == null) { go('adresse'); return; }
+    if (!deliveryQuote || cartLines.some(line => !line.product.in_stock)) { setMessage('Vérifie le tarif de livraison et la disponibilité des bouteilles.'); return; }
+    if (busy) return;
     setBusy(true);
     try {
     const brandNote = cartLines.map((line) => `${line.quantity} x ${line.product.brand} ${line.product.weight_kg} kg`).join(', ');
-      const result = await api('/me/orders', { method: 'POST', body: { address_id: realAddress.id, items, instructions: `Marques choisies : ${brandNote}`, payment_method: payment, idempotency_key: crypto.randomUUID() } });
-      if (payment !== 'especes') {
+      const result = await api('/me/orders', { method: 'POST', body: { address_id: realAddress.id, items, instructions: `Marques choisies : ${brandNote}`, payment_method: selectedPayment, idempotency_key: crypto.randomUUID() } });
+      if (selectedPayment !== 'especes') {
         const checkout = await api('/payments/initiate', { method: 'POST', body: { order_id: result.id } });
         window.location.assign(checkout.checkout_url); return;
       }
@@ -215,14 +237,14 @@ export default function Shop({ user, askLogin }) {
   const Home = () => <>
     <header className="home-topbar">
       <div className="home-wordmark"><span className="home-mark"><Glyph name="flame" size={22}/></span><span><b>GAZ À DOMICILE</b><small>La bonne flamme, livrée chez vous</small></span></div>
-      <button className="account-button" onClick={() => user ? go('panier') : askLogin()}>{user ? 'Mon compte' : 'Se connecter / Créer un compte'}</button>
+      <div className="customer-session"><button className="account-button" onClick={() => user ? go('adresse') : askLogin()}>{user ? 'Mes adresses' : 'Se connecter / Créer un compte'}</button>{user && <button className="session-logout" onClick={onLogout}>Déconnexion</button>}</div>
     </header>
     <img className="brand-hero" src={`${import.meta.env.BASE_URL}logo-gaz-a-domicile.jpg`} alt="Logo GAZ À DOMICILE avec bouteille de gaz et maison" />
     <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
     <p className="delivery-hours">Livraison de 8h à 18h</p>
     <p className="delivery-pricing-note">Livraison dès 500 FCFA, calculée selon le trajet.</p>
     {demoMode && <p className="offline-notice">Commande en ligne momentanément indisponible : appelez-nous ou écrivez-nous sur WhatsApp.</p>}
-    <button className="address-card" onClick={() => user ? go('panier') : askLogin()}><span className="pin-icon"><Glyph name="pin" size={24}/></span><span><b>{realAddress ? `${address.commune}, ${address.quartier}` : 'Ajouter mon adresse'}</b><small>Adresse de livraison</small></span></button>
+    <button className="address-card" onClick={() => user ? go('adresse') : askLogin()}><span className="pin-icon"><Glyph name="pin" size={24}/></span><span><b>{realAddress ? `${address.commune}, ${address.quartier}` : 'Ajouter mon adresse'}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
     <section className="home-catalog-section"><div className="home-section-heading"><div><span>CHOISISSEZ VOTRE FORMAT</span><h2>Nos bouteilles de gaz</h2></div><small>Prix affichés en FCFA</small></div><div className="home-product-grid">{[6, 12].map((weight) => {
       const variants = catalog.filter((item) => Number(item.weight_kg) === weight);
@@ -230,8 +252,8 @@ export default function Shop({ user, askLogin }) {
       const selected = variants.find((item) => item.cartKey === selectedBrands[weight]) || variants.find((item) => getBrandProfile(item.brand).label === 'Shell Gaz') || variants[0];
       return <article className="home-product-card" key={weight}>
         <div className="home-product-head"><span className="home-bottle-wrap"><Bottle small brand={selected.brand} weight={weight} photoUrl={selected.photo_url} /></span><div><span className="home-product-overline">FORMAT {weight} KG</span><h3>Gaz {selected.brand || 'butane'} {weight} kg</h3><p>{getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · couleur indicative`} · {weight === 6 ? 'petit format' : 'format familial'}</p></div></div>
-        <label className="home-brand-select">Marque<select value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>{variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(new RegExp(`\\s+${weight} kg$`, 'i'), '')}</option>)}</select></label>
-        <div className="home-product-bottom"><div><small>{selected.in_stock === false ? 'Indisponible' : (getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · indicatif`)}</small><strong>{fcfa(selected.price)}</strong></div><button disabled={selected.in_stock === false} onClick={() => { addToCart(selected.cartKey); go('panier'); }}>{selected.in_stock === false ? 'Rupture' : 'Choisir'} <span>→</span></button></div>
+        <label className="home-brand-select">Marque<select value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>{variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand}{!product.in_stock ? ' — indisponible' : ''}</option>)}</select></label>
+        <div className="home-product-bottom"><div><small>{selected.in_stock === false ? 'Indisponible' : (getBottlePhoto(selected.brand, weight) ? 'Visuel produit de la marque' : `${getBrandProfile(selected.brand).colorName} · indicatif`)}</small><strong>{selected.unlisted ? 'Prix à confirmer' : fcfa(selected.price)}</strong></div><button disabled={!selected.in_stock || demoMode} onClick={() => { addToCart(selected.cartKey); go('panier'); }}>{selected.in_stock === false ? 'Rupture' : 'Choisir'} <span>→</span></button></div>
       </article>;
     })}</div></section>
     <div className="home-contact-actions"><button className="call-button" onClick={() => contactSupport('phone')}>Appeler</button><button className="whatsapp-button" onClick={() => contactSupport('whatsapp')}>WhatsApp</button></div>
@@ -263,9 +285,9 @@ export default function Shop({ user, askLogin }) {
           <p className="catalog-color-note">{getBottlePhoto(selected.brand, weight) ? 'Visuel produit publié par la marque.' : <><i style={{ backgroundColor: getBrandProfile(selected.brand).color }} /> Couleur indicative : {getBrandProfile(selected.brand).colorName}</>}</p>
           <label className="brand-picker-label" htmlFor={`brand-${weight}`}>Marque</label>
           <select id={`brand-${weight}`} className="brand-picker" value={selected.cartKey} onChange={(event) => setSelectedBrands((current) => ({ ...current, [weight]: event.target.value }))}>
-          {variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand || product.name.replace(/^Gaz /, '').replace(/ \d+(?:[.,]\d+)? kg$/i, '')}</option>)}
+          {variants.map((product) => <option key={product.cartKey} value={product.cartKey}>{product.brand}{!product.in_stock ? ' — indisponible' : ''}</option>)}
           </select>
-          <strong>{fcfa(selected.price)}</strong><button className="primary-cta" onClick={() => addToCart(selected.cartKey)}>Ajouter au panier</button>
+          <strong>{selected.unlisted ? 'Prix à confirmer' : fcfa(selected.price)}</strong><button className="primary-cta" disabled={!selected.in_stock || demoMode} onClick={() => addToCart(selected.cartKey)}>{selected.in_stock && !demoMode ? 'Ajouter au panier' : 'Indisponible'}</button>
         </div>
       </article>;
     })}</div>
@@ -290,38 +312,30 @@ export default function Shop({ user, askLogin }) {
       <div className="promo-card"><input placeholder="Code promo" value={promo} onChange={(event) => setPromo(event.target.value)}/><button className="navy-button" onClick={() => setMessage(promo ? 'Ce code promo sera vérifié à la connexion.' : 'Entre un code promo.')}>Appliquer</button></div>
       <DeliveryEstimate/>
       <div className="totals-card"><div><span>Produits</span><b>{fcfa(subtotal)}</b></div><div><span>{deliveryQuote ? `Livraison (${deliveryQuote.distance_km} km)` : 'Livraison (minimum)'}</span><b>{fcfa(deliveryFee)}</b></div><hr/><div className="grand-total"><b>Total</b><strong>{fcfa(total)}</strong></div></div>
-      <button className="primary-cta" onClick={() => go('paiement')}>Passer au paiement</button>
+      <button className="primary-cta" onClick={() => !user ? askLogin() : !realAddress || realAddress.latitude == null || realAddress.longitude == null ? go('adresse') : go('paiement')}>Passer au paiement</button>
       {message && <p className="demo-caption">{message}</p>}
     </>}
   </>;
 
   const Payment = () => <>
     <PageHeader title="Paiement" onBack={() => go('panier')}/><h2 className="section-title">Choisissez votre moyen de paiement</h2>
-    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} aria-pressed={payment === id} className={`payment-option${payment === id ? ' selected' : ''}`} onClick={() => setPayment(id)}>
+    <div className="payment-options">{PAYMENT_OPTIONS.map(({ id, name, logo }) => <button key={id} type="button" aria-label={name} disabled={!available.includes(id)} aria-pressed={selectedPayment === id} className={`payment-option${selectedPayment === id ? ' selected' : ''}`} onClick={() => setPayment(id)}>
       {logo ? <img className={`payment-logo payment-logo-${id}`} src={`${import.meta.env.BASE_URL}payment-logos/${logo}`} alt=""/> : <Glyph name="cash" size={28}/>}
-      <b>{name}</b><span className="radio-dot" aria-hidden="true">{payment === id ? '●' : ''}</span>
+      <b>{name}</b>{!available.includes(id) && <small>Non disponible</small>}<span className="radio-dot" aria-hidden="true">{selectedPayment === id ? '●' : ''}</span>
     </button>)}</div>
     <DeliveryEstimate/>
     <div className="totals-card payment-total"><div><span>{deliveryQuote ? `Livraison · ${deliveryQuote.distance_km} km` : 'Livraison · minimum'}</span><b>{fcfa(deliveryFee)}</b></div><div className="grand-total"><b>Total à payer</b><strong>{fcfa(total)}</strong></div></div>
     {demoMode && <p className="notice">Mode aperçu : aucun paiement ne sera prélevé.</p>}
-    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? `Payer ${fcfa(total)}` : 'Calculez la livraison pour continuer'}</button>
+    <button className="primary-cta" disabled={busy || !deliveryQuote?.delivery_fee} onClick={placeOrder}>{busy ? 'Traitement…' : deliveryQuote?.delivery_fee ? (selectedPayment === 'especes' ? 'Commander · paiement à la livraison' : `Payer ${fcfa(total)}`) : 'Calculez la livraison pour continuer'}</button>
     {message && <p className="notice" role="status">{message}</p>}
   </>;
 
   const Tracking = () => {
-    const activeOrder = orders.data?.[0];
-    const orderedItems = activeOrder?.items || (demoMode ? DEMO_ORDER.items : []);
-    return <>
-      <PageHeader title={`Suivi · Commande n°${activeOrder?.id || DEMO_ORDER.id}`} onBack={() => go('home')}/>
-      <SatelliteTrackingMap />
-      <div className="timeline-card">{[['Commande confirmée','14:05',true],['Bouteilles préparées','14:12',true],['Livreur en route','Arrivée estimée : 15 min',true],['Livrée','En attente',false]].map(([title, sub, done]) => <div className={`timeline-step${done ? ' done' : ''}`} key={title}><span>{done ? '✓' : ''}</span><div><b>{title}</b><small>{sub}</small></div></div>)}</div>
-      <div className="driver-card"><div><b>{activeOrder?.driver_name || DEMO_ORDER.driver}</b><small>Votre livreur</small></div><a href="tel:+225000000000" aria-label="Appeler le livreur">☎</a></div>
-      <div className="receipt-code"><span>Code de réception</span><strong>{activeOrder?.delivery_code || DEMO_ORDER.code}</strong></div>
-      {orderedItems.length > 0 && <section className="tracking-products"><h2>Bouteilles de la commande</h2>{orderedItems.map((item, index) => <div className="tracking-product-row" key={`${item.product_id || item.id || item.name}-${index}`}><Bottle small brand={item.brand} weight={item.weight_kg}/><div><b>{item.name || `Gaz ${item.brand} ${item.weight_kg} kg`}</b><small>{item.quantity} × {item.weight_kg} kg · {getBottlePhoto(item.brand, item.weight_kg) ? 'visuel produit de la marque' : `${getBrandProfile(item.brand).colorName}, couleur indicative`}</small></div><strong>{fcfa(Number(item.unit_price || 0) * Number(item.quantity || 1))}</strong></div>)}</section>}
-      {demoMode && <p className="demo-caption">Suivi de démonstration · Ces informations ne correspondent pas à une commande réelle.</p>}
-    </>;
+    const order = orders.data?.[0];
+    if (!user || !order) return <><PageHeader title="Suivi des commandes" onBack={() => go('home')}/><div className="empty-state"><h2>{orders.error ? 'Suivi indisponible' : !user ? 'Connecte-toi pour suivre tes commandes' : 'Aucune commande à afficher'}</h2>{!user && <button className="primary-cta" onClick={askLogin}>Se connecter</button>}{user && <button className="account-button" onClick={orders.reload}>Actualiser</button>}</div></>;
+    return <><PageHeader title={'Commande n°' + order.id} onBack={() => go('home')}/><section className="card customer-address"><h2>{STATUS[order.status] || order.status}</h2><p>Total : {fcfa(order.total)}</p><p>Paiement : {order.payment_status}</p><button className="account-button" onClick={orders.reload}>Actualiser le suivi</button>{order.status !== 'annulee' && order.status !== 'livree' && <div className="receipt-code"><span>Code de réception à donner uniquement lors de la livraison</span><strong>{order.delivery_code}</strong></div>}{order.items?.map(item => <p key={item.product_id}>{item.quantity} × {item.name}</p>)}</section></>;
   };
 
-  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/> };
+  const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/>, adresse: <AddressForm zones={zones.data || []} addresses={addresses.data || []} selected={realAddress?.id} onBack={() => go('home')} onSelect={id => { setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} onSaved={id => { addresses.reload(); setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} /> };
   return <div className="mobile-app-shell"><main className={`mobile-screen ${page === 'home' ? 'home-screen' : ''}`}>{screens[page]}</main><BottomNav page={page} onNavigate={go} count={quantity}/></div>;
 }

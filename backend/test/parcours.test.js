@@ -159,3 +159,12 @@ test('synchronisation catalogue : droits, anciens prix et stocks, alias et rép�
   assert.equal((await db.query('SELECT active FROM products WHERE id=$1', [legacy.id])).rows[0].active, false);
   assert.equal((await ok(as('admin', 'post', '/api/admin/products/sync'))).added, 0);
 });
+
+test('préparation du lancement : accès administrateur et état sans secrets', async () => {
+  const d = await ok(as('admin', 'get', '/api/admin/setup'));
+  assert.equal(d.products, 20);
+  assert.equal(d.sms_configured, false);
+  assert.deepEqual(d.mobile_payments, []);
+  assert.ok(d.available_stock >= 0);
+  await ok(api.get('/api/admin/setup'), 401);
+});
