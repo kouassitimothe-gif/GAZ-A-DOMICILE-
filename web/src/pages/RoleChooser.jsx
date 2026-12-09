@@ -14,7 +14,7 @@ export default function RoleChooser({ onSelect, onBack }) {
       <div className="role-choice-list">{SPACES.map((space) => <button type="button" className={`role-choice ${space.tone}`} key={space.id} onClick={() => onSelect(space.id)}>
         <span className="role-choice-icon" aria-hidden="true">{space.icon}</span><span className="role-choice-copy"><b>{space.title}</b><small>{space.body}</small><strong>{space.action} <i>→</i></strong></span><span className="role-choice-arrow" aria-hidden="true">›</span>
       </button>)}</div>
-      <p className="role-chooser-security">Les espaces livreur et dépôt nécessitent un compte créé par l’administration. Le choix d’un espace ne change pas les droits de votre compte.</p>
+      <p className="role-chooser-security">Les inscriptions de test sont possibles sur invitation privée pour les clients et les livreurs. L’espace dépôt reste réservé aux comptes autorisés. Le choix d’un espace ne change pas les droits de votre compte.</p>
     </section>
   </div>;
 }

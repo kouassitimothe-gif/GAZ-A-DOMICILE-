@@ -189,3 +189,23 @@ test('client de test sans SMS : administrateur uniquement, pas de remplacement d
   await ok(api.post('/api/auth/login').send({phone:pending.phone,password:pending.password}));
   assert.equal((await db.query('SELECT * FROM otp_codes WHERE phone=$1',[pending.phone])).rows.length,0);
 });
+
+test('inscription autonome sur invitation : client et livreur, aucun SMS, aucun rôle privilégié', async () => {
+  const privateInvite = 'invite-uniquement-pour-test-1234';
+  const testApi = request(createApp({db,secret,webhookSecret,testInvite:privateInvite,notifier:{send:async()=>{throw new Error('SMS inattendu');}}}));
+  const input = {full_name:'Client autonome',phone:'0701020320',password:'test-prive-1234',role:'client',invite:privateInvite};
+  assert.equal((await ok(api.get('/api/auth/registration-options'))).test_registration,false);
+  await ok(api.post('/api/auth/register-test').send(input),403);
+  assert.equal((await ok(testApi.get('/api/auth/registration-options'))).test_registration,true);
+  await ok(testApi.post('/api/auth/register-test').send({...input,invite:'incorrect'}),403);
+  await ok(testApi.post('/api/auth/register-test').send({...input,role:'admin'}),400);
+  const client = await ok(testApi.post('/api/auth/register-test').send(input),201);
+  assert.equal(client.user.role,'client');
+  await ok(testApi.post('/api/auth/register-test').send(input),409);
+  const driver = await ok(testApi.post('/api/auth/register-test').send({...input,phone:'0701020321',role:'livreur'}),201);
+  assert.equal(driver.user.role,'livreur');
+  const d = (await db.query('SELECT * FROM drivers WHERE user_id=$1',[driver.user.id])).rows[0];
+  assert.equal(d.available,false);
+  assert.equal(d.commission_value,0);
+  await ok(testApi.get('/api/admin/clients').set('Authorization','Bearer '+driver.token),403);
+});

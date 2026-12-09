@@ -9,12 +9,12 @@ import driverRoutes from './routes/driver.js';
 import adminRoutes from './routes/admin.js';
 import paymentRoutes from './routes/payments.js';
 
-export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, paymentGateway, trustProxy = false }) {
+export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, paymentGateway, testInvite, trustProxy = false }) {
   const app = express();
   app.set('trust proxy', trustProxy);
   app.use(helmet(), cors({ origin: corsOrigin?.split(',') }));
   app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
-  const deps = { db, secret, webhookSecret, notifier, paymentGateway, authenticate: auth(db, secret) };
+  const deps = { db, secret, webhookSecret, notifier, paymentGateway, testInvite, authenticate: auth(db, secret) };
   app.get('/api/health', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes(deps));
   app.use('/api/payments', paymentRoutes(deps));

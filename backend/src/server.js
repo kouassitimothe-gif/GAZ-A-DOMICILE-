@@ -17,6 +17,7 @@ if (process.env.PUBLIC_WEB_URL && new URL(process.env.PUBLIC_WEB_URL).protocol !
 createApp({
   db: createPgDb(DATABASE_URL), secret: JWT_SECRET, webhookSecret: PAYMENT_WEBHOOK_SECRET,
   notifier: createNotifier(), corsOrigin: CORS_ORIGIN,
+  testInvite: process.env.TEST_REGISTRATION_INVITE,
   trustProxy: process.env.TRUST_PROXY === '1' ? 1 : false,
   paymentGateway: waveConfig.every(Boolean)
     ? createWaveGateway({ apiKey: process.env.WAVE_API_KEY, webhookSecret: process.env.WAVE_WEBHOOK_SECRET, publicWebUrl: process.env.PUBLIC_WEB_URL })

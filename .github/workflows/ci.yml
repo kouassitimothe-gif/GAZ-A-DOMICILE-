@@ -2,7 +2,7 @@ name: Tests GAZ À DOMICILE
 on:
   pull_request:
   push:
-    branches: [fix/auth-deploiement]
+    branches: [main, fix/auth-deploiement]
   workflow_dispatch:
 permissions:
   contents: read

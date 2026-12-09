@@ -2,16 +2,16 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
-import { randomInt } from 'node:crypto';
+import { randomInt, createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { route, fail, credentialVersion, passwordSchema } from '../http.js';
+import { route, fail, credentialVersion, passwordSchema, audit } from '../http.js';
 
 const phone = z.string().regex(/^0\d{9}$/, 'Numéro ivoirien à 10 chiffres attendu');
 const otp = z.string().regex(/^\d{6}$/, 'Code à 6 chiffres attendu');
 const password = passwordSchema;
 const profile = ({ id, full_name, role }) => ({ id, full_name, role });
 
-export default function authRoutes({ db, secret, notifier, authenticate }) {
+export default function authRoutes({ db, secret, notifier, authenticate, testInvite }) {
   const r = Router();
   r.use(rateLimit({ windowMs: 15 * 60_000, limit: 50, standardHeaders: 'draft-7', legacyHeaders: false }));
   const perPhone = rateLimit({
@@ -45,6 +45,38 @@ export default function authRoutes({ db, secret, notifier, authenticate }) {
   const token = (u) => jwt.sign({ sub: String(u.id), cv: credentialVersion(u.password_hash, secret) },
     secret, { algorithm: 'HS256', expiresIn: '24h' });
   const loginResult = (u) => ({ token: token(u), user: profile(u) });
+
+  const testEnabled = typeof testInvite === 'string' && testInvite.length >= 16;
+  r.get('/registration-options', (req,res) => res.json({ test_registration: testEnabled }));
+
+  // Test interne : invitation privée, jamais de contournement de SMS ouvert au public.
+  r.post('/register-test', perPhone, route(async (req,res) => {
+    if (!testEnabled) fail(403, 'Les inscriptions de test sont désactivées.');
+    const b = z.object({ full_name:z.string().trim().min(2).max(150), phone, password,
+      role:z.enum(['client','livreur']), invite:z.string().min(1).max(256) }).parse(req.body);
+    const digest = s => createHash('sha256').update(s).digest();
+    if (!timingSafeEqual(digest(b.invite),digest(testInvite))) fail(403,'Code d’invitation incorrect.');
+    const hash = await bcrypt.hash(b.password,12);
+    const user = await db.tx(async c => {
+      const {rows:[created]} = await c.query(
+        `INSERT INTO users (full_name,phone,password_hash,role,verified)
+          VALUES ($1,$2,$3,$4,TRUE) ON CONFLICT (phone) DO NOTHING RETURNING *`,
+        [b.full_name,b.phone,hash,b.role]);
+      let u = created;
+      if (!u) {
+        const {rows:[pending]} = await c.query('SELECT * FROM users WHERE phone=$1 FOR UPDATE',[b.phone]);
+        if (!pending || b.role !== 'client' || pending.role !== 'client' || !pending.active || pending.verified ||
+            !(await bcrypt.compare(b.password,pending.password_hash))) fail(409,'Ce numéro possède déjà un compte. Connectez-vous ou utilisez un autre numéro.');
+        const result = await c.query('UPDATE users SET verified=TRUE WHERE id=$1 RETURNING *',[pending.id]);
+        u = result.rows[0];
+      }
+      if (b.role === 'livreur') await c.query("INSERT INTO drivers (user_id,kind,available,commission_type,commission_value) VALUES ($1,'independant',FALSE,'fixe',0)",[u.id]);
+      await c.query('DELETE FROM otp_codes WHERE phone=$1',[b.phone]);
+      await audit(c,u.id,'inscription_test',b.role);
+      return u;
+    });
+    res.status(201).json(loginResult(user));
+  }));
 
   r.post('/register', perPhone, route(async (req, res) => {
     const b = z.object({ full_name: z.string().min(2).max(150), phone, password, email: z.string().email().optional() }).parse(req.body);
