@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, fcfa, STATUS, PAYMENTS } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
-import SatelliteTrackingMap from '../components/SatelliteTrackingMap.jsx';
+import GoogleDeliveryMap from '../components/GoogleDeliveryMap.jsx';
 
 const BRAND_PROFILES = [
   { label: 'Shell Gaz', aliases: ['shell', 'shell gas'], color: '#173d7a', colorName: 'Bleu nuit', logo: 'brand-logos/shell.png', outline: '#102b5b', base: '#0b2858', bottlePhotos: { 6: 'bottle-photos/shell-6kg.webp', 12: 'bottle-photos/shell-12kg.webp' } },
@@ -121,6 +121,7 @@ function AddressForm({ zones, addresses, selected, onBack, onSelect, onSaved }) 
     <form onSubmit={save}><h2>Nouvelle adresse</h2><label>Commune<select required value={zone} onChange={e => setZone(e.target.value)}><option value="">Choisir</option>{zones.map(z => <option key={z.id} value={z.id}>{z.commune}</option>)}</select></label>
     <label>Quartier<input required minLength="2" value={quarter} onChange={e => setQuarter(e.target.value)}/></label><label>Repère (facultatif)<input value={landmark} onChange={e => setLandmark(e.target.value)}/></label>
     <button type="button" className="account-button" disabled={busy} onClick={locate}>{coords ? '✓ Position enregistrée — actualiser' : 'Utiliser ma position GPS'}</button><small>Position utilisée pour calculer le trajet de livraison.</small>
+    {coords && <GoogleDeliveryMap destination={coords} title="Vérifier ma position de livraison"/>}
     <button className="primary-cta" disabled={busy || !coords}>Enregistrer mon adresse</button>{error && <p role="alert">{error}</p>}</form></section></>;
 }
 
@@ -305,6 +306,7 @@ export default function Shop({ user, askLogin, onLogout }) {
   const DeliveryEstimate = () => <section className="delivery-estimate">
     <div><b>Tarif selon le trajet routier</b><small>500 FCFA jusqu’à 1 km, puis +100 FCFA par kilomètre commencé.</small></div>
     {deliveryQuote && <p>{deliveryQuote.origin} · {deliveryQuote.distance_km} km</p>}
+    {realAddress && <GoogleDeliveryMap destination={realAddress} origin={deliveryQuote?.origin_latitude != null ? {latitude:deliveryQuote.origin_latitude,longitude:deliveryQuote.origin_longitude} : null} title="Adresse et trajet de livraison"/>}
     <button type="button" className="delivery-estimate-button" disabled={quoteBusy} onClick={calculateDelivery}>
       {quoteBusy ? 'Calcul du trajet…' : deliveryQuote ? 'Actualiser le trajet GPS' : 'Calculer depuis ma position'}
     </button>
@@ -342,7 +344,7 @@ export default function Shop({ user, askLogin, onLogout }) {
   const Tracking = () => {
     const order = orders.data?.[0];
     if (!user || !order) return <><PageHeader title="Suivi des commandes" onBack={() => go('home')}/><div className="empty-state"><h2>{orders.error ? 'Suivi indisponible' : !user ? 'Connecte-toi pour suivre tes commandes' : 'Aucune commande à afficher'}</h2>{!user && <button className="primary-cta" onClick={askLogin}>Se connecter</button>}{user && <button className="account-button" onClick={orders.reload}>Actualiser</button>}</div></>;
-    return <><PageHeader title={'Commande n°' + order.id} onBack={() => go('home')}/><section className="card customer-address"><h2>{STATUS[order.status] || order.status}</h2><p>Total : {fcfa(order.total)}</p><p>Paiement : {order.payment_status}</p><button className="account-button" onClick={orders.reload}>Actualiser le suivi</button>{order.status !== 'annulee' && order.status !== 'livree' && <div className="receipt-code"><span>Code de réception à donner uniquement lors de la livraison</span><strong>{order.delivery_code}</strong></div>}{order.items?.map(item => <p key={item.product_id}>{item.quantity} × {item.name}</p>)}</section></>;
+    return <><PageHeader title={'Commande n°' + order.id} onBack={() => go('home')}/><section className="card customer-address"><h2>{STATUS[order.status] || order.status}</h2><p>Total : {fcfa(order.total)}</p><p>Paiement : {order.payment_status}</p><GoogleDeliveryMap destination={{latitude:order.latitude,longitude:order.longitude}} title="Destination de la commande"/><p>La carte indique l’adresse de livraison, pas la position en direct du livreur.</p><button className="account-button" onClick={orders.reload}>Actualiser le suivi</button>{order.status !== 'annulee' && order.status !== 'livree' && <div className="receipt-code"><span>Code de réception à donner uniquement lors de la livraison</span><strong>{order.delivery_code}</strong></div>}{order.items?.map(item => <p key={item.product_id}>{item.quantity} × {item.name}</p>)}</section></>;
   };
 
   const screens = { home: <Home/>, catalogue: <Catalogue/>, panier: <Cart/>, paiement: <Payment/>, suivi: <Tracking/>, adresse: <AddressForm zones={zones.data || []} addresses={addresses.data || []} selected={realAddress?.id} onBack={() => go('home')} onSelect={id => { setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} onSaved={id => { addresses.reload(); setAddressId(id); setDeliveryQuote(null); go(quantity ? 'panier' : 'home'); }} /> };

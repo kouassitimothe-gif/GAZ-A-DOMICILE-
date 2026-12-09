@@ -698,3 +698,9 @@ body, button, input, select, textarea { font-weight:700; }
 .payment-option .payment-test-label { color:#765400; background:#fff1c9; border-radius:8px; padding:4px 7px; text-align:center; }
 .payment-test-result { margin:14px 0; padding:16px; border:1px solid #dce3f1; border-radius:14px; background:#fff; color:var(--navy); overflow-wrap:anywhere; }
 .payment-test-result h2 { margin:0 0 8px; }
+
+.google-delivery-map { margin:12px 0; padding:12px; border:1px solid #dce3ef; border-radius:12px; background:#fff; color:var(--navy); min-width:0; overflow-wrap:anywhere; }
+.google-delivery-map h3 { margin:0 0 10px; }
+.google-delivery-map iframe { width:100%; height:320px; min-height:200px; border:0; border-radius:8px; display:block; margin:10px 0; }
+.google-map-actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.google-map-actions a { display:inline-block; text-decoration:none; }

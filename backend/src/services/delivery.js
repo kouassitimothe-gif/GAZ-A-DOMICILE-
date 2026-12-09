@@ -37,6 +37,8 @@ export async function quoteDelivery(destination, origin = deliveryOrigin()) {
   const distanceKm = Number((meters / 1000).toFixed(2));
   return {
     origin: origin.name,
+    origin_latitude: origin.latitude,
+    origin_longitude: origin.longitude,
     distance_km: distanceKm,
     delivery_fee: deliveryFeeForDistance(distanceKm),
   };
