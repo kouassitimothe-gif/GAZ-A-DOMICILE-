@@ -267,7 +267,7 @@ export default function Shop({ user, askLogin, onLogout }) {
         if (product) selection[weight] = product.cartKey;
       }
       setSelectedBrands((current) => ({ ...current, ...selection })); go('catalogue');
-    }}><BrandLogo brand={brand}/><b>{brand}</b><small>{getBrandProfile(brand).colorName}</small></button>)}</div><p className="brand-color-disclaimer">Couleurs indicatives : elles peuvent varier selon le modèle et la période. Vérifiez la marque et l’étiquette de la bouteille.</p></section>
+    }}><BrandLogo brand={brand}/><b>{brand}</b></button>)}</div><p className="brand-color-disclaimer">Couleurs indicatives : elles peuvent varier selon le modèle et la période. Vérifiez la marque et l’étiquette de la bouteille.</p></section>
     <section className="how-it-works"><h2>Comment ça marche</h2><ol><li>Choisissez votre bouteille et la marque.</li><li>Indiquez votre adresse de livraison.</li><li>Recevez votre gaz et donnez votre code au livreur.</li></ol></section>
     <aside className="safety-card home-safety"><b>Sécurité</b><span>Gardez la bouteille debout, dans un endroit aéré, loin de toute flamme. En cas d’odeur de gaz, n’allumez rien, aérez et éloignez-vous.</span></aside>
     {demoMode && <p className="demo-caption">Prix indicatifs, à valider.</p>}
