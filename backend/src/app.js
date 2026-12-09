@@ -9,8 +9,9 @@ import driverRoutes from './routes/driver.js';
 import adminRoutes from './routes/admin.js';
 import paymentRoutes from './routes/payments.js';
 
-export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, paymentGateway }) {
+export function createApp({ db, secret, webhookSecret, notifier, corsOrigin, paymentGateway, trustProxy = false }) {
   const app = express();
+  app.set('trust proxy', trustProxy);
   app.use(helmet(), cors({ origin: corsOrigin?.split(',') }));
   app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
   const deps = { db, secret, webhookSecret, notifier, paymentGateway, authenticate: auth(db, secret) };

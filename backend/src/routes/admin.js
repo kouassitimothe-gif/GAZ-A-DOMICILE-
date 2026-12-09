@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { route, fail, audit, PERMISSIONS } from '../http.js';
+import { route, fail, audit, PERMISSIONS, passwordSchema } from '../http.js';
 import { changeStatus, moveStock } from '../services/orders.js';
 import { notifyOrderStatus } from '../services/notify.js';
 
@@ -53,7 +53,7 @@ export default function adminRoutes({ db, authenticate, notifier }) {
      FROM drivers d JOIN users u ON u.id=d.user_id ORDER BY u.full_name`);
   r.post('/drivers', can('drivers'), route(async (req, res) => {
     const b = z.object({
-      full_name: z.string().min(2), phone: z.string().regex(/^0\d{9}$/), password: z.string().min(8),
+      full_name: z.string().min(2), phone: z.string().regex(/^0\d{9}$/), password: passwordSchema,
       kind: z.enum(['salarie', 'independant']), commission_type: z.enum(['fixe', 'pourcentage', 'zone']).default('fixe'),
       commission_value: int.default(0),
     }).parse(req.body);

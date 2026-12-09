@@ -9,6 +9,30 @@ export function consoleNotifier() {
   };
 }
 
+// No secret or message body is logged outside the development simulator.
+export function createNotifier(env = process.env) {
+  const { TWILIO_ACCOUNT_SID: account, TWILIO_AUTH_TOKEN: token, TWILIO_MESSAGING_SERVICE_SID: service } = env;
+  if (![account, token, service].some(Boolean)) return consoleNotifier();
+  if (![account, token, service].every(Boolean)) throw new Error('Configuration Twilio incomplète');
+  if (!/^AC[0-9a-f]{32}$/i.test(account) || !/^MG[0-9a-f]{32}$/i.test(service))
+    throw new Error('Identifiants Twilio invalides');
+  return {
+    async send(phone, message) {
+      if (!/^0\d{9}$/.test(phone)) throw new Error('Numéro SMS invalide');
+      const response = await fetch('https://api.twilio.com/2010-04-01/Accounts/' + account + '/Messages.json', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Basic ' + Buffer.from(account + ':' + token).toString('base64'),
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({ To: '+225' + phone, MessagingServiceSid: service, Body: message }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error('Échec fournisseur SMS (HTTP ' + response.status + ')');
+    },
+  };
+}
+
 const ORDER_MESSAGES = {
   confirmee: 'a été confirmée',
   preparation: 'est en préparation',

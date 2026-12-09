@@ -175,7 +175,16 @@ function Home({ logout }) {
 
 export default function App() {
   const [logged, setLogged] = useState(false);
-  useEffect(() => { loadToken().then((t) => setLogged(!!t)); }, []);
+  useEffect(() => {
+    loadToken().then(async (t) => {
+      if (!t) return;
+      try {
+        const u = await api('/auth/me');
+        if (u.role !== 'client') throw new Error('Compte incompatible');
+        setLogged(true);
+      } catch { await setToken(null); setLogged(false); }
+    }).catch(() => setLogged(false));
+  }, []);
   return (
     <SafeAreaProvider>
       <SafeAreaView style={s.screen}>

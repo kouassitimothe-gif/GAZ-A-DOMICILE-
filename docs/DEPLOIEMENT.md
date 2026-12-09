@@ -1,0 +1,32 @@
+# Déploiement cloud — environnement de test
+
+Le Blueprint Render à la racine prépare l'API Express et PostgreSQL. Netlify publie le frontend.
+Les offres gratuites Render ont des limites (veille, expiration de PostgreSQL) et ne sont pas adaptées à la production. Voir https://render.com/docs/free.
+
+## 1. Render
+
+Dans https://dashboard.render.com/blueprints, créer un Blueprint et sélectionner le dépôt et la branche validée. Vérifier les plans et coûts avant de confirmer. Fournir ADMIN_PHONE (10 chiffres), ADMIN_PASSWORD (10 caractères minimum, 72 octets maximum), et CORS_ORIGIN (URL HTTPS exacte du site Netlify, sans slash final). Les secrets JWT et webhook sont générés par Render. Aucun secret dans GitHub.
+
+La commande de démarrage initialise uniquement une base sans table users. Si une base existe, elle ne modifie rien ; les évolutions de schéma doivent passer par des migrations dédiées. Sauvegarder toute base existante avant changement. Pour un service derrière un autre proxy, revoir TRUST_PROXY.
+
+Après démarrage, vérifier https://VOTRE-API.onrender.com/api/health (réponse {"ok":true}), puis /api/products. Le premier administrateur est créé uniquement lors de l'initialisation. Modifier ADMIN_PASSWORD ensuite ne change pas le compte existant.
+
+## 2. Netlify
+
+Importer le dépôt sur https://app.netlify.com/ ; netlify.toml définit le build. Définir VITE_API_BASE_URL=https://VOTRE-API.onrender.com/api dans les variables de build, puis relancer le déploiement. Mettre CORS_ORIGIN sur l'adresse exacte du site Netlify côté Render. Les variables VITE_* sont publiques.
+
+## 3. SMS
+
+L'adaptateur Twilio est facultatif jusqu'à activation du fournisseur. Dans Render ajouter TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN et TWILIO_MESSAGING_SERVICE_SID ensemble. Créer un Messaging Service et vérifier les droits d'envoi vers la Côte d'Ivoire, les expéditeurs autorisés et les coûts. L'API utilise le format +225 suivi des 10 chiffres. Voir https://www.twilio.com/docs/messaging/api/message-resource.
+
+Sans ces valeurs, en production, aucun OTP ne peut être envoyé. Ne jamais utiliser NODE_ENV=development sur un serveur public : le simulateur journalise les codes. Ne pas partager les clés dans le chat ou GitHub.
+
+## 4. Tests avant ouverture
+
+Exécuter cd backend && npm ci && npm test, puis cd web && npm ci && npm run build depuis la racine. Tester avec des comptes dédiés : inscription, OTP, connexion, mot de passe oublié, refus des mauvais rôles, commande en espèces, stock et livraison. Configurer les applications Expo avec EXPO_PUBLIC_API_URL sur l'URL HTTPS de l'API.
+
+Les JWT expirent après 24 heures et les anciens JWT sont invalidés à la mise à jour. Les changements de mot de passe invalident les JWT associés. Les OTP en cours avant migration doivent être redemandés. Le web utilise encore localStorage ; refresh tokens, révocation individuelle, cookies HttpOnly/CSRF et MFA administrateurs restent à implémenter. Les limites par IP/numéro utilisent la mémoire du serveur et ne sont pas distribuées.
+
+## 5. Production
+
+Prévoir une base durable et des sauvegardes testées, une instance adaptée, une revue de sécurité, HTTPS et les clés marchandes de paiement. Ne pas activer Wave avant validation du compte marchand et du webhook. Aucune commande réelle ni SMS payant ne doit être envoyé lors des tests sans accord.

@@ -1,4 +1,9 @@
 import jwt from 'jsonwebtoken';
+import { createHmac } from 'node:crypto';
+import { z } from 'zod';
+
+export const passwordSchema = z.string().min(8).refine(p => Buffer.byteLength(p, 'utf8') <= 72, 'Mot de passe : 72 octets maximum');
+export const credentialVersion = (hash, secret) => createHmac('sha256', secret).update('credential-version:' + hash).digest('hex');
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -23,12 +28,15 @@ export function auth(db, secret) {
   return (...roles) => async (req, res, next) => {
     try {
       const token = req.headers.authorization?.replace(/^Bearer /, '');
-      let id;
-      try { id = jwt.verify(token, secret).sub; } catch { fail(401, 'Authentification requise'); }
-      const { rows: [u] } = await db.query('SELECT id, full_name, phone, role, active, verified FROM users WHERE id=$1', [id]);
+      let claims;
+      try { claims = jwt.verify(token, secret, { algorithms: ['HS256'] }); } catch { fail(401, 'Authentification requise'); }
+      if (typeof claims.sub !== 'string' || !/^\d+$/.test(claims.sub) || typeof claims.cv !== 'string') fail(401, 'Session expirée');
+      const { rows: [u] } = await db.query('SELECT id, full_name, phone, role, active, verified, password_hash FROM users WHERE id=$1', [claims.sub]);
       if (!u || !u.active || !u.verified) fail(401, 'Compte inactif');
       if (roles.length && !roles.includes(u.role)) fail(403, 'Accès refusé');
-      req.user = u;
+      if (claims.cv !== credentialVersion(u.password_hash, secret)) fail(401, 'Session expirée');
+      const { password_hash, ...safeUser } = u;
+      req.user = safeUser;
       next();
     } catch (e) { next(e); }
   };

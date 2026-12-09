@@ -108,3 +108,28 @@ test('permissions et tableau de bord', async () => {
   assert.equal(d.revenue, 6000);
 });
 
+
+test('OTP de récupération distinct, usage unique, révocation après changement de mot de passe', async () => {
+  const phone = '0701020304';
+  const old = tokens.client;
+  await ok(api.post('/api/auth/forgot').send({ phone }));
+  const code = lastSms.match(/\d{6}/)[0];
+  await ok(api.post('/api/auth/verify').send({ phone, code }), 400);
+  await ok(api.post('/api/auth/reset').send({ phone, code, password: 'nouveau-secret-123' }));
+  await ok(api.get('/api/auth/me').set('Authorization', 'Bearer ' + old), 401);
+  await ok(api.post('/api/auth/reset').send({ phone, code, password: 'autre-secret-123' }), 400);
+  const logged = await ok(api.post('/api/auth/login').send({ phone, password: 'nouveau-secret-123' }));
+  const me = await ok(api.get('/api/auth/me').set('Authorization', 'Bearer ' + logged.token));
+  assert.equal(me.password_hash, undefined);
+  assert.equal(me.role, 'client');
+});
+test('réinscription trop rapide ne remplace pas le mot de passe', async () => {
+  const phone = '0701020305';
+  const payload = { full_name: 'Client test', phone, password: 'secret-initial' };
+  await ok(api.post('/api/auth/register').send(payload), 201);
+  const code = lastSms.match(/\d{6}/)[0];
+  await ok(api.post('/api/auth/register').send({ ...payload, password: 'secret-change' }), 429);
+  await ok(api.post('/api/auth/verify').send({ phone, code }));
+  await ok(api.post('/api/auth/login').send({ phone, password: payload.password }));
+  await ok(api.post('/api/auth/login').send({ phone, password: 'secret-change' }), 401);
+});
