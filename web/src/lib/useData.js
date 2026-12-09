@@ -4,9 +4,12 @@ import { api } from './api.js';
 export function useData(path) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(Boolean(path));
   const reload = useCallback(() => {
-    if (path) api(path).then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message));
+    if (!path) { setLoading(false); return; }
+    setLoading(true);
+    return api(path).then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message)).finally(() => setLoading(false));
   }, [path]);
   useEffect(reload, [reload]);
-  return { data, error, reload };
+  return { data, error, reload, loading };
 }

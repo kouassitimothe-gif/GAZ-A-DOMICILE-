@@ -250,7 +250,7 @@ export default function Shop({ user, askLogin, onLogout }) {
     <h1 className="home-title">Votre gaz livré chez vous à Abidjan</h1>
     <p className="delivery-hours">Livraison de 8h à 18h</p>
     <p className="delivery-pricing-note">Livraison dès 500 FCFA, calculée selon le trajet.</p>
-    {demoMode && <p className="offline-notice">Commande en ligne momentanément indisponible : appelez-nous ou écrivez-nous sur WhatsApp.</p>}
+    {demoMode && (products.loading ? <p className="demo-caption" role="status">Chargement du catalogue…</p> : <div className="offline-notice" role="status">Impossible de charger le catalogue. <button type="button" className="account-button" onClick={products.reload}>Réessayer</button></div>)}
     <button className="address-card" onClick={() => user ? go('adresse') : askLogin()}><span className="pin-icon"><Glyph name="pin" size={24}/></span><span><b>{realAddress ? `${address.commune}, ${address.quartier}` : 'Ajouter mon adresse'}</b><small>Adresse de livraison</small></span></button>
     <button className="primary-cta" onClick={() => go('catalogue')}>Commander une bouteille</button>
     <section className="home-catalog-section"><div className="home-section-heading"><div><span>CHOISISSEZ VOTRE FORMAT</span><h2>Nos bouteilles de gaz</h2></div><small>Prix affichés en FCFA</small></div><div className="home-product-grid">{[6, 12].map((weight) => {
