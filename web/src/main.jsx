@@ -21,6 +21,7 @@ function App() {
   if (rolePreview) return <RolePreview />;
   const askLogin = () => { setAuthSpace(null); setShowAuth(true); };
   const closeAuth = () => { setShowAuth(false); setAuthSpace(null); };
+  const logout = () => { setToken(null); setUser(null); closeAuth(); };
   return (
     !user && showAuth ? <div className="auth-page auth-flow"><button className="auth-back" onClick={closeAuth}>‹ Retour à l’accueil</button>
       {!authSpace ? <RoleChooser onSelect={setAuthSpace} onBack={closeAuth} /> : <>
@@ -29,10 +30,10 @@ function App() {
         <Auth expectedRole={authSpace} onLogin={(u) => { setUser(u); closeAuth(); }} />
       </>}
     </div>
-      : user?.role === 'resp_stocks' ? <DepotManager user={user} />
-      : user?.role === 'livreur' ? <Driver user={user} />
-      : staff ? <Admin role={user.role} />
-      : <Shop user={user} askLogin={askLogin} />
+      : user?.role === 'resp_stocks' ? <DepotManager user={user} onLogout={logout} />
+      : user?.role === 'livreur' ? <Driver user={user} onLogout={logout} />
+      : staff ? <Admin role={user.role} onLogout={logout} />
+      : <Shop key={user?.id ?? 'guest'} user={user} askLogin={askLogin} onLogout={logout} />
   );
 }
 createRoot(document.getElementById('root')).render(<App />);

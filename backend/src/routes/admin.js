@@ -1,16 +1,28 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { route, fail, audit, PERMISSIONS } from '../http.js';
+import { route, fail, audit, PERMISSIONS, passwordSchema } from '../http.js';
 import { changeStatus, moveStock } from '../services/orders.js';
+import { syncCatalog } from '../services/catalog.js';
 import { notifyOrderStatus } from '../services/notify.js';
 
 const int = z.number().int().min(0);
 
-export default function adminRoutes({ db, authenticate, notifier }) {
+export default function adminRoutes({ db, authenticate, notifier, paymentGateway }) {
   const r = Router();
   const can = (p) => authenticate(...PERMISSIONS[p]);
   const list = (path, perm, sql) => r.get(path, can(perm), route(async (req, res) => res.json((await db.query(sql)).rows)));
+
+  r.get('/setup', can('catalog'), route(async (req, res) => {
+    const { rows: [counts] } = await db.query(`SELECT
+      (SELECT count(*)::int FROM products WHERE active) AS products,
+      (SELECT COALESCE(sum(s.full_available),0)::int FROM stock s JOIN products p ON p.id=s.product_id WHERE p.active) AS available_stock,
+      (SELECT count(*)::int FROM zones WHERE active) AS zones,
+      (SELECT count(*)::int FROM users WHERE role='livreur' AND active AND verified) AS drivers,
+      (SELECT count(*)::int FROM users WHERE role='client' AND active AND verified) AS clients,
+      (SELECT count(*)::int FROM orders WHERE status='livree') AS delivered`);
+    res.json({ ...counts, sms_configured: notifier?.smsConfigured === true, mobile_payments: ['wave','orange_money'].filter(m => paymentGateway?.supports(m)) });
+  }));
 
   r.get('/dashboard', can('dashboard'), route(async (req, res) => {
     const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -53,7 +65,7 @@ export default function adminRoutes({ db, authenticate, notifier }) {
      FROM drivers d JOIN users u ON u.id=d.user_id ORDER BY u.full_name`);
   r.post('/drivers', can('drivers'), route(async (req, res) => {
     const b = z.object({
-      full_name: z.string().min(2), phone: z.string().regex(/^0\d{9}$/), password: z.string().min(8),
+      full_name: z.string().min(2), phone: z.string().regex(/^0\d{9}$/), password: passwordSchema,
       kind: z.enum(['salarie', 'independant']), commission_type: z.enum(['fixe', 'pourcentage', 'zone']).default('fixe'),
       commission_value: int.default(0),
     }).parse(req.body);
@@ -71,7 +83,15 @@ export default function adminRoutes({ db, authenticate, notifier }) {
     res.status(201).json(created);
   }));
 
-  list('/products', 'dashboard', 'SELECT * FROM products ORDER BY weight_kg');
+  list('/products', 'dashboard', 'SELECT p.*, s.full_available FROM products p LEFT JOIN stock s ON s.product_id=p.id ORDER BY p.weight_kg,p.name');
+  r.post('/products/sync', can('catalog'), route(async (req, res) => {
+    const result = await db.tx(async c => {
+      const summary = await syncCatalog(c);
+      await audit(c, req.user.id, 'synchronisation_catalogue', JSON.stringify(summary));
+      return summary;
+    });
+    res.json(result);
+  }));
   const product = z.object({
     name: z.string().min(2), brand: z.string().min(2).nullish(), weight_kg: z.number().int().positive(), price: int,
     description: z.string().nullish(), photo_url: z.string().url().nullish(), active: z.boolean().default(true),

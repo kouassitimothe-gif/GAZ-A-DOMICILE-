@@ -40,7 +40,7 @@ Orange Money reste désactivé jusqu'à l'activation du compte marchand et la re
 Si Expo Go refuse la version du projet, mettez Expo Go à jour.
 
 ## Catalogue des marques de gaz
-Le catalogue comprend Shell Gaz, Pétro Ivoire, Oryx Gaz, Ola Energy, Total, Corlay, Petroci, SIMAM Gaz, Saphyr Gaz et Kama Gaz, en 6 kg et 12 kg. Le tarif initial est de 2 500 FCFA en 6 kg et 5 500 FCFA en 12 kg. Des visuels de bouteilles publiés par Shell, TotalEnergies, Corlay et SIMAM s’affichent selon la marque et le format ; pour les autres marques, la bouteille reste illustrative et sa couleur est indicative. Les sources et détails sont dans `web/public/bottle-photos/SOURCES.md`. Après mise à jour, lancez `cd backend && npm run db:init` une fois pour ajouter les références au catalogue ; les stocks débutent à zéro et se remplissent depuis l’espace dépôt.
+Le catalogue comprend Shell Gaz, Pétro Ivoire, Oryx Gaz, Ola Energy, Total, Corlay, Petroci, SIMAM Gaz, Saphyr Gaz et Kama Gaz, en 6 kg et 12 kg. Le tarif initial est de 2 500 FCFA en 6 kg et 5 500 FCFA en 12 kg. Des visuels de bouteilles publiés par Shell, TotalEnergies, Corlay et SIMAM s’affichent selon la marque et le format ; pour les autres marques, la bouteille reste illustrative et sa couleur est indicative. Les sources et détails sont dans `web/public/bottle-photos/SOURCES.md`. Sur une base vide, `cd backend && npm run db:init` charge les références ; sur une base existante, une migration dédiée est nécessaire ; les stocks débutent à zéro et se remplissent depuis l’espace dépôt.
 
 ## Premier essai
 1. Administration > Stocks : entrer des bouteilles (Extérieur → Pleines).
@@ -53,7 +53,7 @@ Le catalogue comprend Shell Gaz, Pétro Ivoire, Oryx Gaz, Ola Energy, Total, Cor
 
 ## Avant toute mise en production
 - Les prix et frais dans `backend/db/seed.sql` sont **fictifs**.
-- Brancher un fournisseur SMS (`backend/src/services/notify.js`) ; sans lui, aucun code ne part hors développement.
+- Configurer et tester le fournisseur SMS Twilio (`backend/src/services/notify.js`) ; sans lui, aucun code ne part hors développement.
 - Renseigner les clés Wave du compte marchand ; Orange Money nécessite son accès marchand/API distinct.
 - Héberger en HTTPS, planifier et tester les sauvegardes.
 - Vérifier les obligations ARTCI (données personnelles) et les règles de sécurité sur le gaz.
@@ -81,4 +81,4 @@ Le fichier `netlify.toml` règle le répertoire `web`, la commande `npm run buil
 Netlify publie le site web statique ; il n'héberge pas automatiquement l'API Express ni PostgreSQL de ce projet. Pour que connexion, catalogue, commandes et paiements fonctionnent sur le site publié, hébergez aussi `backend/` et PostgreSQL, puis définissez dans les variables Netlify `VITE_API_BASE_URL=https://VOTRE-API/api`. Dans l'environnement du serveur API, définissez `CORS_ORIGIN` sur l'adresse `https://*.netlify.app` de votre site. Gardez les secrets de paiement et la base de données uniquement sur le serveur API, jamais dans les variables `VITE_*`.
 
 ## Déploiement cloud préparé
-Voir [le guide de déploiement](docs/DEPLOIEMENT.md). Le script db:init est désormais réservé à l’initialisation d’une base vide ; il conserve une base existante. Les mises à jour du catalogue sur une base existante nécessitent une migration dédiée. Le fichier render.yaml est prévu pour un environnement de test.
+Voir [le guide de déploiement](docs/DEPLOIEMENT.md). Le script db:init est désormais réservé à l’initialisation d’une base vide ; il conserve une base existante. Les mises à jour du catalogue sur une base existante nécessitent une migration dédiée. Le fichier render.yaml est prévu pour un environnement de test. L'adaptateur Twilio est disponible après configuration des trois variables SMS côté serveur. Sans fournisseur configuré, les OTP ne sont pas envoyés en production. Les JWT expirent après 24 h et les anciens jetons doivent être renouvelés par reconnexion.

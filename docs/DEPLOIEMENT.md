@@ -1,0 +1,41 @@
+# Déploiement cloud — environnement de test
+
+Le Blueprint Render à la racine prépare l'API Express et PostgreSQL. Netlify publie le frontend.
+Les offres gratuites Render ont des limites (veille, expiration de PostgreSQL) et ne sont pas adaptées à la production. Voir https://render.com/docs/free.
+
+## 1. Render
+
+Dans https://dashboard.render.com/blueprints, créer un Blueprint et sélectionner le dépôt et la branche validée. Vérifier les plans et coûts avant de confirmer. Fournir ADMIN_PHONE (10 chiffres), ADMIN_PASSWORD (10 caractères minimum, 72 octets maximum), et CORS_ORIGIN (URL HTTPS exacte du site Netlify, sans slash final). Les secrets JWT et webhook sont générés par Render. Aucun secret dans GitHub.
+
+La commande de démarrage initialise uniquement une base sans table users. Si une base existe, elle ne modifie rien ; les évolutions de schéma doivent passer par des migrations dédiées. Sauvegarder toute base existante avant changement. Pour un service derrière un autre proxy, revoir TRUST_PROXY.
+
+Après démarrage, vérifier https://VOTRE-API.onrender.com/api/health (réponse {"ok":true}), puis /api/products. Le premier administrateur est créé uniquement lors de l'initialisation. Modifier ADMIN_PASSWORD ensuite ne change pas le compte existant.
+
+## 2. Netlify
+
+Importer le dépôt sur https://app.netlify.com/ ; netlify.toml définit le build. Définir VITE_API_BASE_URL=https://VOTRE-API.onrender.com/api dans les variables de build, puis relancer le déploiement. Mettre CORS_ORIGIN sur l'adresse exacte du site Netlify côté Render. Les variables VITE_* sont publiques.
+
+## 3. SMS
+
+L'adaptateur Twilio est facultatif jusqu'à activation du fournisseur. Dans Render ajouter TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN et TWILIO_MESSAGING_SERVICE_SID ensemble. Créer un Messaging Service et vérifier les droits d'envoi vers la Côte d'Ivoire, les expéditeurs autorisés et les coûts. L'API utilise le format +225 suivi des 10 chiffres. Voir https://www.twilio.com/docs/messaging/api/message-resource.
+
+Sans ces valeurs, en production, aucun OTP ne peut être envoyé. Ne jamais utiliser NODE_ENV=development sur un serveur public : le simulateur journalise les codes. Ne pas partager les clés dans le chat ou GitHub.
+
+## 4. Tests avant ouverture
+
+Exécuter cd backend && npm ci && npm test, puis cd web && npm ci && npm run build depuis la racine. Tester avec des comptes dédiés : inscription, OTP, connexion, mot de passe oublié, refus des mauvais rôles, commande en espèces, stock et livraison. Configurer les applications Expo avec EXPO_PUBLIC_API_URL sur l'URL HTTPS de l'API.
+
+Les JWT expirent après 24 heures et les anciens JWT sont invalidés à la mise à jour. Les changements de mot de passe invalident les JWT associés. Les OTP en cours avant migration doivent être redemandés. Le web utilise encore localStorage ; refresh tokens, révocation individuelle, cookies HttpOnly/CSRF et MFA administrateurs restent à implémenter. Les limites par IP/numéro utilisent la mémoire du serveur et ne sont pas distribuées.
+
+## 5. Production
+
+Prévoir une base durable et des sauvegardes testées, une instance adaptée, une revue de sécurité, HTTPS et les clés marchandes de paiement. Ne pas activer Wave avant validation du compte marchand et du webhook. Aucune commande réelle ni SMS payant ne doit être envoyé lors des tests sans accord.
+
+## Catalogue sur une base existante
+
+Ne pas créer un deuxième Blueprint si gaz-api, gaz-web et gaz-db existent déjà. Utiliser les services existants et conserver leurs variables. Après validation des tests et déploiement de la branche fusionnée, ouvrir l'administration > Produits et zones > Synchroniser le catalogue. La confirmation ajoute seulement les références manquantes, conserve les prix, stocks, identifiants et historiques, et désactive BAAO sans supprimer ses données. Les alias SIMAM/SIMAM Gaz sont reconnus. Les doublons existants sont signalés et restent à vérifier. Les produits ajoutés sont à stock zéro et les tarifs initiaux doivent être validés. La synchronisation est répétable sans réinsérer les références. Les entrées de stock se font uniquement à partir de quantités réellement reçues.
+
+## Installation Render existante et préparation du lancement
+Pour gaz-web, définir VITE_API_BASE_URL=https://gaz-api-5op8.onrender.com/api ; dans gaz-api, conserver CORS_ORIGIN incluant https://gaz-web.onrender.com et les origines effectivement nécessaires. Conserver gaz-db. Ne pas relancer le Blueprint en échec. Sauvegarder la base avant déploiement. Après reconnexion admin, synchroniser le catalogue depuis Produits et zones. Les 10 marques restent visibles côté client même si une référence est absente ou en rupture ; seules les références réelles disponibles sont commandables.
+Saisir les stocks réels, valider les prix, les zones et les tarifs, créer les comptes livreurs réels. Le tarif client est calculé par trajet GPS (500 FCFA jusqu'à 1 km, +100 par km commencé au-delà) et ne correspond pas au champ historique frais client par commune ; le dépôt de départ doit être confirmé. Tester les SMS après configuration Twilio, puis un parcours contrôlé avec des données de test. Les tests automatisés n'envoient pas de SMS et n'effectuent pas de paiement réel. Wave nécessite des clés marchandes et un webhook signé ; Orange Money, MTN et Moov nécessitent des intégrations marchandes supplémentaires. Les modes non configurés sont désactivés dans le web. Le suivi affiche les vrais statuts, sans prétendre disposer d'une géolocalisation en temps réel.
+La déconnexion retire le JWT local et revient à l'accueil ; elle ne révoque pas individuellement un JWT déjà copié. Les anciens JWT ne sont plus acceptés après déploiement de la correction d'authentification.

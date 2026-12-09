@@ -8,7 +8,7 @@ const LOCATIONS = {
 };
 const STOCK_PLACES = Object.entries(LOCATIONS).slice(0, 5);
 
-export default function DepotManager({ user }) {
+export default function DepotManager({ user, onLogout }) {
   const dashboard = useData('/admin/dashboard');
   const products = useData('/admin/products');
   const movements = useData('/admin/stock/movements');
@@ -37,7 +37,7 @@ export default function DepotManager({ user }) {
     finally { setBusy(false); }
   };
 
-  return <div className="depot-page">
+  return <div className="depot-page"><div className="session-actions"><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>
     <header className="depot-welcome"><div><p className="dashboard-eyebrow">ESPACE DÉPÔT</p><h2>Bonjour{user?.full_name ? `, ${user.full_name.split(' ')[0]}` : ''} 👋</h2><p>Gérez les bouteilles, enregistrez les entrées et surveillez les seuils de stock.</p></div><button className="depot-refresh" onClick={refresh}>↻ Actualiser</button></header>
     {(dashboard.error || products.error || movements.error) && <p className="depot-alert" role="status">Données non disponibles : {dashboard.error || products.error || movements.error}. Vérifiez la connexion au serveur.</p>}
     <section className="depot-kpis">

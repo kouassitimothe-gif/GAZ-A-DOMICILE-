@@ -14,16 +14,32 @@ const TABS = [
   ['Incidents', Incidents, ['resp_commandes', 'resp_livreurs', 'service_client', 'comptable']],
 ];
 
-export default function Admin({ role }) {
+export default function Admin({ role, onLogout }) {
   const tabs = TABS.filter(([, , roles]) => !roles || ADMINS.includes(role) || roles.includes(role));
   const [tab, setTab] = useState(0);
   const Page = tabs[tab][1];
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar"><div className="admin-brand">GAZ <span>À DOMICILE</span></div><nav>{tabs.map(([name], i) => <button key={name} className={i === tab ? 'selected' : ''} onClick={() => setTab(i)}>{name}</button>)}</nav></aside>
-      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1></div><Page /></main>
+      <main className="admin-content"><div className="admin-topbar"><h1>{tabs[tab][0]}</h1><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>{ADMINS.includes(role) && tab === 0 && <SetupChecklist navigate={name => setTab(tabs.findIndex(t => t[0] === name))} />}<Page /></main>
     </div>
   );
+}
+
+function SetupChecklist({ navigate }) {
+  const { data, error, reload } = useData('/admin/setup');
+  if (!data) return error ? <p className="error">{error}</p> : null;
+  const steps = [
+    ['Catalogue : ' + data.products + ' références actives', 'Produits et zones'],
+    ['Stocks réels : ' + data.available_stock + ' bouteilles pleines', 'Stocks'],
+    ['Prix de vente : vérifier et valider les tarifs', 'Produits et zones'],
+    ['Zones : ' + data.zones + ' communes actives — vérifier les tarifs', 'Produits et zones'],
+    ['Livreurs : ' + data.drivers + ' comptes actifs', 'Livreurs'],
+    ['SMS : ' + (data.sms_configured ? 'configuré, test réel à effectuer' : 'non configuré'), null],
+    ['Commandes livrées : ' + data.delivered + ' — vérifier le parcours', 'Commandes'],
+    ['Mobile Money : ' + (data.mobile_payments.join(', ') || 'non configuré'), null],
+  ];
+  return <section className="card admin-catalog-tools"><h2>Préparation du lancement</h2><button className="alt" onClick={reload}>Actualiser</button><ol>{steps.map(([label, target]) => <li key={label}>{label} {target && <button type="button" className="alt" onClick={() => navigate(target)}>Ouvrir</button>}</li>)}</ol></section>;
 }
 
 function Table({ head, children }) {
@@ -177,18 +193,27 @@ const PLACES = { exterieur: 'Extérieur (fournisseur)', full_available: 'Pleines
 function Stock() {
   const moves = useData('/admin/stock/movements');
   const products = useData('/admin/products');
-  const [act, error] = useAction(moves.reload);
+  const [act, error] = useAction(() => { moves.reload(); products.reload(); });
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
   const [f, setF] = useState({ product_id: '', quantity: 1, source: 'exterieur', destination: 'full_available' });
   const select = (k) => <select value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}>
     {Object.entries(PLACES).slice(0, 5).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
   return (
     <>
-      <form className="card" onSubmit={(e) => { e.preventDefault(); act('/admin/stock/movements', { ...f, product_id: Number(f.product_id), quantity: Number(f.quantity) }); }}>
+      <div className="card admin-catalog-tools"><h2>Entrée rapide de bouteilles</h2><p>Utilisez uniquement les quantités physiquement reçues. Les réservations et les livraisons restent gérées par les commandes.</p><button type="button" onClick={() => { setF({ ...f, source: 'exterieur', destination: 'full_available' }); document.getElementById('stock-product')?.focus(); }}>Réception fournisseur</button></div>
+      <form className="card" onSubmit={async (e) => {
+        e.preventDefault();
+        if (saving || !window.confirm('Confirmer ce mouvement de ' + f.quantity + ' bouteille(s) ?')) return;
+        setSaving(true); setNotice('');
+        try { if (await act('/admin/stock/movements', { ...f, product_id: Number(f.product_id), quantity: Number(f.quantity) })) { setNotice('Mouvement enregistré.'); setF(old => ({ ...old, quantity: 1 })); } }
+        finally { setSaving(false); }
+      }}>
         <h2>Mouvement de stock</h2>
-        <select required value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}><option value="">Produit</option>{products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select id="stock-product" required value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}><option value="">Produit</option>{products.data?.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.full_available ?? 0} pleine(s)</option>)}</select>
         <input type="number" min="1" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
         <div className="grid"><label>Origine{select('source')}</label><label>Destination{select('destination')}</label></div>
-        <button>Enregistrer</button>{error}
+        <button disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer le mouvement'}</button>{error}{notice && <p role="status">{notice}</p>}
       </form>
       <Table head={['Date', 'Produit', 'Qté', 'Origine', 'Destination']}>
         {moves.data?.map((m) => <tr key={m.id}><td>{new Date(m.created_at).toLocaleString('fr-FR')}</td><td>{m.name}</td><td>{m.quantity}</td><td>{PLACES[m.source]}</td><td>{PLACES[m.destination]}</td></tr>)}
@@ -226,15 +251,48 @@ function Row({ item, fields, label, onSave }) {
   return <tr><td>{label}</td>{fields.map((k) => <td key={k}><input type="number" min="0" value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} /></td>)}
     <td><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} /></td><td><button onClick={() => onSave(v)}>Enregistrer</button></td></tr>;
 }
+function ProductRow({ item, onSave }) {
+  const [v, setV] = useState(item);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const edit = (patch) => { setSaved(false); setV(old => ({ ...old, ...patch })); };
+  async function save() {
+    if (saving || !Number.isInteger(v.price) || v.price < 0) return;
+    if (v.photo_url && !/^https:\/\//i.test(v.photo_url)) { window.alert('La photo doit utiliser une URL HTTPS.'); return; }
+    setSaving(true);
+    try { setSaved(await onSave({ ...v, photo_url: v.photo_url || null })); }
+    finally { setSaving(false); }
+  }
+  return <tr><td><b>{item.name}</b><small className="admin-product-stock">{item.full_available ?? 0} pleine(s) disponible(s)</small></td>
+    <td><input aria-label={'Prix ' + item.name} type="number" min="0" value={v.price} onChange={e => edit({ price: Number(e.target.value) })}/></td>
+    <td><input aria-label={'Photo ' + item.name} type="url" placeholder="https://…" value={v.photo_url ?? ''} onChange={e => edit({ photo_url: e.target.value })}/></td>
+    <td><input aria-label={'Actif ' + item.name} type="checkbox" checked={v.active} onChange={e => edit({ active: e.target.checked })}/></td>
+    <td><button disabled={saving} onClick={save}>{saving ? '…' : saved ? 'Enregistré' : 'Enregistrer'}</button></td></tr>;
+}
 function Catalog() {
   const products = useData('/admin/products');
   const zones = useData('/admin/zones');
   const [act, error] = useAction(() => { products.reload(); zones.reload(); });
   const emptyProduct = { name: '', brand: '', weight_kg: 6, price: 0, description: '', photo_url: '' };
   const [newProduct, setNewProduct] = useState(emptyProduct);
+  const [syncing, setSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState('');
+  const [filter, setFilter] = useState('');
+  const filtered = products.data?.filter(p => (p.name + ' ' + (p.brand ?? '')).toLowerCase().includes(filter.toLowerCase()));
+  async function synchronize() {
+    if (syncing || !window.confirm('Ajouter les références manquantes à stock zéro et désactiver BAAO Energy ? Les prix et stocks existants seront conservés.')) return;
+    setSyncing(true); setSyncNotice('');
+    try {
+      const result = await api('/admin/products/sync', { method: 'POST' });
+      setSyncNotice(result.added + ' ajout(s), ' + result.preserved + ' référence(s) conservée(s), ' + result.deactivated + ' BAAO désactivée(s), ' + result.duplicates + ' doublon(s) à vérifier.');
+      products.reload();
+    } catch (e) { setSyncNotice('Échec de synchronisation : ' + e.message); }
+    finally { setSyncing(false); }
+  }
   return (
     <>
       {error}
+      <section className="card admin-catalog-tools"><h2>Catalogue des 10 marques</h2><p>20 références prévues en 6 kg et 12 kg. Les nouvelles références commencent à zéro en stock ; tarifs indicatifs à valider.</p><button type="button" disabled={syncing} onClick={synchronize}>{syncing ? 'Synchronisation…' : 'Synchroniser le catalogue'}</button>{syncNotice && <p role="status">{syncNotice}</p>}</section>
       <form className="card" onSubmit={async (e) => {
         e.preventDefault();
         const ok = await act('/admin/products', { ...newProduct, weight_kg: Number(newProduct.weight_kg), price: Number(newProduct.price), description: newProduct.description || null, photo_url: newProduct.photo_url || null }, 'POST');
@@ -251,8 +309,9 @@ function Catalog() {
         <input type="url" placeholder="Lien vers une photo (facultatif)" value={newProduct.photo_url} onChange={(e) => setNewProduct({ ...newProduct, photo_url: e.target.value })} />
         <button>Ajouter au catalogue</button>
       </form>
-      <Table head={['Produit', 'Prix (FCFA)', 'Actif', '']}>
-        {products.data?.map((p) => <Row key={p.id} item={p} label={p.name} fields={['price']} onSave={(v) => act(`/admin/products/${p.id}`, v, 'PUT')} />)}
+      <div className="card admin-catalog-tools"><h2>Références enregistrées ({products.data?.length ?? 0})</h2><input aria-label="Rechercher un produit" placeholder="Rechercher une marque ou un format" value={filter} onChange={e => setFilter(e.target.value)} />{products.error && <p className="error">{products.error}</p>}</div>
+      <Table head={['Produit', 'Prix (FCFA)', 'Photo HTTPS', 'Actif', '']}>
+        {filtered?.map((p) => <ProductRow key={p.id} item={p} onSave={(v) => act(`/admin/products/${p.id}`, v, 'PUT')} />)}
       </Table>
       <Table head={['Commune', 'Frais client', 'Part livreur', 'Délai (min)', 'Active', '']}>
         {zones.data?.map((z) => <Row key={z.id} item={z} label={z.commune} fields={['delivery_fee', 'driver_fee', 'delay_minutes']} onSave={(v) => act(`/admin/zones/${z.id}`, v, 'PUT')} />)}

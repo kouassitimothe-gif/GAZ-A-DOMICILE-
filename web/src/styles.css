@@ -628,3 +628,28 @@ input, select, textarea { width:100%; min-height:45px; margin-top:5px; padding:1
   .home-brand-section .brand-chips { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .home-brand-section .brand-chips button>small { font-size:7px; }
 }
+
+/* Formulaires de gestion : cohérence avec le tableau de bord. */
+.admin-content .card { margin-bottom:16px; padding:18px; background:#fff; border:1px solid #e7edf6; box-shadow:0 4px 16px #12347408; }
+.admin-content .card h2 { margin:0 0 12px; font-size:19px; color:var(--navy); }
+.admin-content .card p { line-height:1.5; }
+.admin-content .card button { min-height:38px; padding:8px 14px; border:0; border-radius:9px; background:var(--blue); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+.admin-content .card button.alt { background:#eaf0ff; color:var(--blue); }
+.admin-content .card button:disabled { opacity:.55; cursor:not-allowed; }
+.admin-content .card input:not([type=checkbox]), .admin-content .card select, .admin-content .card textarea { padding:9px 12px; min-height:40px; border:1px solid #dce3ef; border-radius:9px; margin:4px 0 10px; font:inherit; }
+.admin-content .card input[type=checkbox] { width:19px; height:19px; min-height:0; accent-color:var(--blue); }
+.admin-content .scroll table { width:100%; min-width:650px; border-collapse:collapse; }
+.admin-content .scroll th,.admin-content .scroll td { padding:10px; text-align:left; border-bottom:1px solid #edf1f7; }
+.admin-content .scroll th { font-size:12px; color:var(--muted); background:#f6f8fc; }
+.admin-content .scroll input:not([type=checkbox]) { min-width:105px; margin:0; }
+.admin-catalog-tools { max-width:100%; }
+.admin-product-stock { display:block; font-size:12px; color:var(--muted); margin-top:4px; }
+
+.session-actions { display:flex; justify-content:flex-end; padding:8px; }
+.session-logout { border:1px solid #c9d6e9; border-radius:9px; background:#fff; color:#13336b; padding:9px 12px; font:inherit; font-weight:700; cursor:pointer; }
+.customer-session { display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+.customer-session .session-logout { font-size:11px; padding:5px 9px; }
+.customer-address form,.customer-address { display:grid; gap:10px; }
+.customer-address label { display:grid; gap:5px; }
+.payment-option:disabled,.primary-cta:disabled { opacity:.55; cursor:not-allowed; }
+.payment-option small { font-size:10px; color:#67758c; }

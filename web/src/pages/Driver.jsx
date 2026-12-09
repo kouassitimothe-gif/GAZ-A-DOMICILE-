@@ -9,7 +9,7 @@ const DEMO_MISSION = {
 };
 const DRIVER_STATUS = { livreur_affecte: 'À prendre en charge', en_livraison: 'En cours de livraison', livree: 'Livrée', annulee: 'Échec / annulée' };
 
-export default function Driver({ user }) {
+export default function Driver({ user, onLogout }) {
   const profile = useData('/driver/profile');
   const missions = useData('/driver/missions');
   const [available, setAvailable] = useState(false);
@@ -55,7 +55,7 @@ export default function Driver({ user }) {
     }
   };
 
-  return <div className="driver-app">
+  return <div className="driver-app"><div className="session-actions"><button type="button" className="session-logout" onClick={onLogout}>Se déconnecter</button></div>
     <header className="driver-head"><div><p className="driver-kicker">GAZ À DOMICILE · LIVRAISON</p><h1>Espace livreur</h1><span>Bonjour, {user?.full_name?.split(' ')[0] || 'Yao'}</span></div><label className="availability"><input type="checkbox" checked={available} disabled={!profile.data || busy} onChange={(e) => updateAvailability(e.target.checked)}/><span><i className={available ? 'available-dot on' : 'available-dot'} />{available ? 'Disponible' : 'Indisponible'}</span></label></header>
     <main className="driver-main">
       {isDemo && <p className="driver-demo-banner"><b>Mode aperçu</b> {profile.error || missions.error}. La mission affichée est fictive et aucune action ne sera envoyée.</p>}
