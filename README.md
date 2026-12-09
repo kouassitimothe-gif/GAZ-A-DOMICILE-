@@ -79,3 +79,6 @@ Le fichier `netlify.toml` règle le répertoire `web`, la commande `npm run buil
 ### API et base de données
 
 Netlify publie le site web statique ; il n'héberge pas automatiquement l'API Express ni PostgreSQL de ce projet. Pour que connexion, catalogue, commandes et paiements fonctionnent sur le site publié, hébergez aussi `backend/` et PostgreSQL, puis définissez dans les variables Netlify `VITE_API_BASE_URL=https://VOTRE-API/api`. Dans l'environnement du serveur API, définissez `CORS_ORIGIN` sur l'adresse `https://*.netlify.app` de votre site. Gardez les secrets de paiement et la base de données uniquement sur le serveur API, jamais dans les variables `VITE_*`.
+
+## Déploiement cloud préparé
+Voir [le guide de déploiement](docs/DEPLOIEMENT.md). Le script db:init est désormais réservé à l’initialisation d’une base vide ; il conserve une base existante. Les mises à jour du catalogue sur une base existante nécessitent une migration dédiée. Le fichier render.yaml est prévu pour un environnement de test.
